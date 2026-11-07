@@ -1,0 +1,44 @@
+import jwt from 'jsonwebtoken';
+import { query } from '../config/db.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+
+const secret = process.env.JWT_SECRET;
+
+if (!secret) {
+  throw new Error('JWT_SECRET wajib diisi melalui environment variable.');
+}
+
+export function signToken(user) {
+  return jwt.sign({ id: user.id, role: user.role }, secret, { expiresIn: '7d' });
+}
+
+export const requireAuth = asyncHandler(async (req, res, next) => {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) {
+    return res.status(401).json({ message: 'Sesi tidak ditemukan. Silakan login kembali.' });
+  }
+  try {
+    const payload = jwt.verify(token, secret);
+    const users = await query(
+      'SELECT id, name, email, role, phone, address, created_at FROM users WHERE id = ?',
+      [payload.id]
+    );
+    if (!users.length) {
+      return res.status(401).json({ message: 'Akun tidak ditemukan.' });
+    }
+    req.user = users[0];
+    next();
+  } catch {
+    res.status(401).json({ message: 'Sesi kedaluwarsa. Silakan login kembali.' });
+  }
+});
+
+export function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({ message: 'Anda tidak memiliki akses ke fitur ini.' });
+    }
+    next();
+  };
+}

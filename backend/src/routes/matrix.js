@@ -1,0 +1,65 @@
+import { Router } from 'express';
+import { query, pool } from '../config/db.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+
+const router = Router();
+router.use(requireAuth, requireRole('admin'));
+
+router.get('/', asyncHandler(async (req, res) => {
+  const plants = await query('SELECT id, name, slug, image, price FROM plants ORDER BY name');
+  const criteria = await query('SELECT id, code, name, weight, attribute FROM criteria ORDER BY sort_order');
+  const scores = await query('SELECT plant_id AS plantId, criteria_id AS criteriaId, score FROM plant_scores');
+
+  const matrix = {};
+  for (const plant of plants) matrix[plant.id] = {};
+  const criteriaById = Object.fromEntries(criteria.map((item) => [item.id, item.code]));
+  for (const row of scores) {
+    const code = criteriaById[row.criteriaId];
+    if (code) matrix[row.plantId][code] = Number(row.score);
+  }
+  res.json({ plants, criteria, matrix });
+}));
+
+router.put('/:plantId', asyncHandler(async (req, res) => {
+  const plantId = Number(req.params.plantId);
+  const { scores } = req.body || {};
+  if (!scores || typeof scores !== 'object') {
+    return res.status(400).json({ message: 'Data skor tidak valid.' });
+  }
+  const plants = await query('SELECT name FROM plants WHERE id = ?', [plantId]);
+  if (!plants.length) return res.status(404).json({ message: 'Tanaman tidak ditemukan.' });
+
+  const criteria = await query('SELECT id, code FROM criteria ORDER BY sort_order');
+  for (const criterion of criteria) {
+    const value = Number(scores[criterion.code]);
+    if (!Number.isFinite(value) || value < 1 || value > 5) {
+      return res.status(400).json({ message: `Skor ${criterion.code} harus bernilai 1–5.` });
+    }
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    for (const criterion of criteria) {
+      await connection.execute(
+        `INSERT INTO plant_scores (plant_id, criteria_id, score) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE score = VALUES(score)`,
+        [plantId, criterion.id, Number(scores[criterion.code])]
+      );
+    }
+    await connection.execute(
+      'INSERT INTO activity_logs (user_id, type, message) VALUES (?, ?, ?)',
+      [req.user.id, 'matrix', `Admin memperbarui matriks keputusan ${plants[0].name}`]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+  res.json({ message: `Matriks ${plants[0].name} berhasil disimpan.` });
+}));
+
+export default router;

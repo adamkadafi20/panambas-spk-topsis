@@ -1,0 +1,13 @@
+{
+  "name": "panambas-ui-check",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pemeriksaan tampilan & screenshot Panambas memakai Chrome/Edge headless",
+  "scripts": {
+    "test": "node ui-test.js",
+    "shot": "node screenshot.js"
+  },
+  "dependencies": {
+    "puppeteer-core": "^23.11.1"
+  }
+}

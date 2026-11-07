@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build output
+frontend/dist/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+backend/logs/
+
+# Uploads runtime (gambar buatan pengguna)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Tooling output
+tools/screenshots/
+tools/ui-test/ui-test-result.json
+tools/ui-test/auth-test-result.json
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.swp
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
+panambas-source.zip
