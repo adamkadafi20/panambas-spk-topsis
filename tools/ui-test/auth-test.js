@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const BASE = 'http://localhost:4000';
+const BASE = process.env.PANAMBAS_BASE_URL || 'http://localhost:4000';
 const stamp = Date.now();
 const testEmail = `qa.ui.${stamp}@panambas.test`;
 const testName = 'QA UI Register';
@@ -29,7 +29,11 @@ async function check(name, fn) {
 }
 function track(page) {
   page.on('console', (msg) => {
-    if (msg.type() === 'error') consoleErrors.push(`console: ${msg.text()}`);
+    if (msg.type() === 'error') {
+      const location = msg.location && msg.location();
+      const where = location && location.url ? ` @ ${location.url}` : '';
+      consoleErrors.push(`console: ${msg.text()}${where}`);
+    }
   });
   page.on('pageerror', (error) => consoleErrors.push(`pageerror: ${error.message}`));
   page.on('requestfailed', (request) => {

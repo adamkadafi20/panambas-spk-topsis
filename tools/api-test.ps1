@@ -38,6 +38,45 @@ function Invoke-Api {
   return [pscustomobject]@{ Status = $status; Data = $data }
 }
 
+# Menghapus akun QA terisolasi beserta turunannya (konsultasi, rekomendasi, favorit, log).
+# Data pengguna asli tidak disentuh.
+function Remove-IsolatedUser {
+  param([string]$Email)
+  if (-not $Email) { return }
+  $env:QA_CLEANUP_EMAIL = $Email
+  $env:PANAMBAS_ROOT = (Split-Path -Parent $PSScriptRoot)
+  $cleanupSource = @'
+const fs = require('fs');
+const path = require('path');
+const root = process.env.PANAMBAS_ROOT;
+const mysql = require(path.join(root, 'backend', 'node_modules', 'mysql2', 'promise'));
+const env = {};
+try {
+  const text = fs.readFileSync(path.join(root, 'backend', '.env'), 'utf8');
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (m) env[m[1]] = m[2].replace(/^"(.*)"$/, '$1');
+  }
+} catch (e) {}
+(async () => {
+  const pool = mysql.createPool({
+    host: env.DB_HOST || '127.0.0.1',
+    port: Number(env.DB_PORT || 3306),
+    user: env.DB_USER,
+    password: env.DB_PASSWORD,
+    database: env.DB_NAME || 'panambas_spk',
+  });
+  const [rows] = await pool.query('SELECT id FROM users WHERE email = ?', [process.env.QA_CLEANUP_EMAIL]);
+  if (rows.length) {
+    await pool.query('DELETE FROM activity_logs WHERE user_id = ?', [rows[0].id]);
+    await pool.query('DELETE FROM users WHERE id = ?', [rows[0].id]);
+  }
+  await pool.end();
+})().catch((e) => { console.error('cleanup error:', e.message); process.exitCode = 1; });
+'@
+  $cleanupSource | node --input-type=commonjs -
+}
+
 Write-Host "`n=== Panambas API Test Suite ===`n" -ForegroundColor Cyan
 
 $health = $null
@@ -53,10 +92,10 @@ Test-Case 'Admin login returns JWT + role admin' {
   if (-not $admin.Data.token) { throw 'token missing' }
 }
 
-$customer = $null
-Test-Case 'Customer login returns JWT + role customer' {
-  $script:customer = Invoke-Api POST '/auth/login' @{ email = 'budi@example.com'; password = 'pelanggan123' } $null @(200)
-  if ($customer.Data.user.role -ne 'customer') { throw 'role mismatch' }
+$existingCustomer = $null
+Test-Case 'Existing customer login returns JWT + role customer' {
+  $script:existingCustomer = Invoke-Api POST '/auth/login' @{ email = 'budi@example.com'; password = 'pelanggan123' } $null @(200)
+  if ($existingCustomer.Data.user.role -ne 'customer') { throw 'role mismatch' }
 }
 
 Test-Case 'Wrong password is rejected (401)' {
@@ -65,6 +104,17 @@ Test-Case 'Wrong password is rejected (401)' {
 
 Test-Case 'Protected route without token is rejected (401)' {
   Invoke-Api GET '/favorites' $null $null @(401)
+}
+
+# Akun QA terisolasi: konsultasi & favorit uji tidak boleh mencemari data pengguna asli.
+$customer = $null
+$qaEmail = $null
+$qaPassword = 'Panambas2026'
+Test-Case 'Isolated QA customer registration + login' {
+  $script:qaEmail = "qa.api.$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())@panambas.test"
+  Invoke-Api POST '/auth/register' @{ name = 'QA API Regresi'; email = $qaEmail; password = $qaPassword; confirmPassword = $qaPassword } $null @(201)
+  $script:customer = Invoke-Api POST '/auth/login' @{ email = $qaEmail; password = $qaPassword } $null @(200)
+  if ($customer.Data.user.role -ne 'customer') { throw 'role mismatch' }
 }
 
 Test-Case 'Customer cannot access admin matrix (403)' {
@@ -119,7 +169,7 @@ Test-Case 'Admin weights validation rejects total under 100 (400)' {
 
 $history = $null
 Test-Case 'Customer history is scoped to own consultations' {
-  $script:history = Invoke-Api GET '/consultations' $null $customer.Data.token
+  $script:history = Invoke-Api GET '/consultations' $null $existingCustomer.Data.token
   if (-not ($history.Data.consultations | Measure-Object).Count) { throw 'expected seeded history' }
 }
 
@@ -244,6 +294,8 @@ Test-Case 'Anonymous upload is rejected (401)' {
   $status = & curl.exe -s -o NUL -w '%{http_code}' -X POST 'http://localhost:4000/api/uploads' -F "image=@$image;type=image/jpeg"
   if ([int]$status -ne 401) { throw "expected 401, got $status" }
 }
+
+Remove-IsolatedUser -Email $qaEmail
 
 Write-Host "`n=== Result: $pass passed, $fail failed ===`n" -ForegroundColor $(if ($fail) { 'Red' } else { 'Green' })
 if ($fail -gt 0) { exit 1 }

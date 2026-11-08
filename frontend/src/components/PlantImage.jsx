@@ -20,7 +20,12 @@ export default function PlantImage({ src, alt = 'Tanaman', className = '', iconC
           className="h-full w-full object-cover"
         />
       ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-leaf-500">
+        <div
+          className="flex h-full w-full flex-col items-center justify-center gap-2 text-leaf-500"
+          role="img"
+          aria-label={`${alt}: foto belum tersedia`}
+          title="Foto belum tersedia"
+        >
           <Leaf className={iconClass} strokeWidth={1.4} />
           <span className="text-[10px] font-semibold uppercase tracking-widest text-leaf-600/70">Panambas</span>
         </div>

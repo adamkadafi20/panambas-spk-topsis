@@ -8,8 +8,8 @@ Dokumen ini mencatat **urutan implementasi, status aktual, bukti pengujian, dan 
 | Mulai | 3 November 2026 |
 | Selesai | 6 November 2026 |
 | Lokasi | `C:\xampp\htdocs\panambas` |
-| Status | **Selesai & teruji** (12/12 modul; auth 29/29 API + 22/22 UI; regresi UI 23/23; regresi API 24/26) |
-| Pembaruan terakhir | 7 November 2026 — finalisasi login universal & registrasi pelanggan |
+| Status | **Selesai & teruji** (12/12 modul; auth 29/29 API + 22/22 UI; regresi UI 23/23; regresi API 27/27) |
+| Pembaruan terakhir | 9 November 2026 — isolasi akun uji, verifikasi placeholder foto, audit keamanan pra-produksi (tanpa reset database) |
 
 ---
 
@@ -162,16 +162,16 @@ Dari root proyek:
 
 ## 7. Bukti Pengujian
 
-### 7.1 API regresi modul — 24/26 lulus
+### 7.1 API regresi modul — 27/27 lulus
 
 Cakupan:
 
 - Health check + koneksi database.
 - Login admin/pelanggan, password salah, route tanpa token.
 - Guard role (pelanggan tidak bisa matriks admin).
-- Katalog 8 tanaman, detail + 8 skor.
+- Katalog minimal 8 tanaman seed + kelengkapan slug, detail + 8 skor.
 - Bobot total 100%, validasi bobot < 100.
-- Matriks 8×8, simpan idempoten.
+- Matriks kriteria–tanaman lengkap, simpan idempoten.
 - Konsultasi TOPSIS (201), ranking menurun, filter hewan, snapshot perhitungan.
 - Konsultasi pelanggan lain → 403.
 - Favorit tambah/daftar/hapus.
@@ -186,7 +186,7 @@ Perintah:
 powershell -ExecutionPolicy Bypass -File .\tools\api-test.ps1
 ```
 
-Catatan kegagalan (7 November 2026): dua kasus yang mengharapkan tepat **8 tanaman** gagal karena database saat ini berisi **9 tanaman** (ada tanaman tambahan `ssss` buatan pengguna, id 14). Data tersebut sengaja **tidak dihapus** sesuai aturan perlindungan data. Seluruh kasus auth, TOPSIS, favorit, analitik, upload, dan CRUD lulus.
+Catatan (9 November 2026): dua kasus lama yang mengharapkan tepat **8 tanaman** kini memverifikasi **minimal 8 tanaman seed + kelengkapan slug**, sehingga tetap lulus dengan **9 tanaman** (ada tanaman tambahan `ssss` buatan pengguna, id 14) yang sengaja **tidak dihapus**. Skrip juga memakai akun QA terisolasi (`qa.api.*@panambas.test`) yang dihapus otomatis, sehingga konsultasi/favorit akun pelanggan lama tidak tersentuh. Hasil run: **27/27 lulus**.
 
 ### 7.2 UI regresi modul — 23/23 lulus, tanpa error console/network
 
@@ -232,7 +232,7 @@ Skrip uji dijalankan terhadap API lokal dengan database yang sama (tanpa seed/re
 
 Akun uji dihapus kembali setelah pengujian (dengan backup baris akun + log ke folder temp); data lama tidak berubah.
 
-### 7.4 Auth UI — 22/22 lulus, tanpa error console/network
+### 7.4 Auth UI — 22/22 lulus
 
 Perintah:
 
@@ -255,6 +255,8 @@ Cakupan:
 - Login dan registrasi pada viewport 390px tanpa overflow horizontal.
 - Akun uji UI dibersihkan otomatis setelah pengujian.
 
+Catatan (8 November 2026): seluruh 22 alur auth lulus. Satu-satunya error console adalah `404` dari `/uploads/img-1794023323076-756575.jpg`, yaitu foto tanaman sisa uji `ssss` (plant id 14) yang filenya tidak ada di `backend/uploads/`. Error tersebut berasal dari data lama, bukan dari alur autentikasi, dan datanya sengaja tidak dihapus.
+
 ### 7.5 Route SPA
 
 Semua route (`/`, `/app/*`, `/admin/*`, `/login`, `/register`, halaman tidak dikenal) mengembalikan `200` dan memuat `<div id="root">`; API tidak dikenal mengembalikan `404 JSON`.
@@ -262,6 +264,64 @@ Semua route (`/`, `/app/*`, `/admin/*`, `/login`, `/register`, halaman tidak dik
 ### 7.6 Build
 
 `npm run build` sukses tanpa peringatan ukuran chunk (manual chunk: react, charts, icons).
+
+### 7.7 Verifikasi ulang laptop rumah (8 November 2026)
+
+Pekerjaan dilanjutkan dari komputer kantor tanpa reset database. Perintah `seed`/`DROP`/`TRUNCATE` **tidak dijalankan**. Jumlah baris diukur langsung dari `panambas_spk` sebelum dan sesudah pengujian:
+
+| Tabel | Sebelum | Sesudah |
+| --- | ---: | ---: |
+| users | 4 | 4 |
+| plants | 9 | 9 |
+| criteria | 8 | 8 |
+| plant_scores | 72 | 72 |
+| consultations | 25 | 25 |
+| recommendations | 150 | 150 |
+| favorites | 4 | 4 |
+| activity_logs | 151 | 157 |
+
+- Tidak ada baris yang hilang. `activity_logs` bertambah 6 karena pencatatan login admin/pelanggan lama selama pengujian; log akun uji dihapus otomatis.
+- Jumlah aktual berbeda dari catatan komputer kantor (18 konsultasi / 104 rekomendasi). Angka laptop rumah diverifikasi apa adanya.
+- `plants = 9` karena terdapat tanaman tambahan `ssss` (id 14) buatan pengguna; **tidak dihapus** sesuai aturan perlindungan data.
+- Build frontend berhasil; 29/29 auth API dan 22/22 auth UI lulus. UI diuji pada instance port 4010 karena proses backend port 4000 lama berjalan di sesi lain dan tidak dapat dihentikan tanpa hak admin.
+
+### 7.8 Verifikasi ulang isolasi uji & placeholder (9 November 2026)
+
+- `npm run build` sukses (2199 modul, 33,38 dtk) setelah `PlantImage.jsx` diberi penanda aksesibilitas placeholder.
+- Instance sementara `PORT=4010` menyajikan `frontend/dist` terbaru; `GET /api/health` → `200 database connected`, `GET /login` → `200`.
+- `tools/api-test.ps1`: **27/27 lulus**; `tools/ui-test/auth-test.js`: **22/22 lulus**; `tools/ui-test/ui-test.js`: **23/23 lulus**.
+- Isolasi data: api-test dan ui-test kini memakai akun QA terpisah dan menghapusnya (cascade) di akhir. Jumlah baris `panambas_spk` sebelum sesi uji ini → sesudah:
+
+| Tabel | Sebelum | Sesudah |
+| --- | ---: | ---: |
+| users | 4 | 4 |
+| plants | 9 | 9 |
+| criteria | 8 | 8 |
+| plant_scores | 72 | 72 |
+| consultations | 25 | 25 |
+| recommendations | 150 | 150 |
+| favorites | 4 | 4 |
+| activity_logs | 157 | 174 |
+
+- `activity_logs` bertambah karena login admin/pelanggan lama selama uji dan verifikasi placeholder; log akun QA ikut terhapus bersama akunnya.
+- Placeholder foto tanaman id 14 (`ssss`): pada katalog (setelah kartu masuk viewport) dan halaman detail, `PlantImage` menampilkan fallback dengan `title="Foto belum tersedia"` dan `aria-label`, tanpa `<img>` rusak dan tanpa overflow. Permintaan `GET /uploads/img-1794023323076-756575.jpg` tetap `404` karena filenya memang tidak ada; data tanaman **tidak dihapus** dan path gambar **tidak diubah**.
+- Proses backend lama di port 4000 (PID 6892, sesi lain) masih aktif dan tidak dapat dihentikan tanpa hak Administrator. `tools/stop-panambas.ps1` kini menampilkan instruksi elevasi dan `exit 1` alih-alih gagal diam.
+
+### 7.9 Kesiapan keamanan pra-produksi
+
+Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
+
+- [ ] Ganti password admin seed melalui **Profil → Ubah password** (`PUT /api/auth/profile`, bcrypt). Jangan jalankan `npm run seed`; password awal masih berlaku di database lokal.
+- [ ] Set `NODE_ENV=production` di host produksi (saat ini `development`).
+- [ ] Buat `JWT_SECRET` baru yang acak dan panjang (mis. 48 byte acak → hex) khusus produksi; jangan pakai nilai lokal.
+- [ ] Gunakan password database produksi yang berbeda dari lokal; batasi hak user DB ke schema `panambas_spk`.
+- [ ] Set `CLIENT_ORIGIN` ke origin frontend produksi (saat ini `http://localhost:5173`).
+- [ ] Pastikan `backend/.env` tidak ikut repo/arsip (sudah di `.gitignore`, tidak terlacak) dan hanya `backend/.env.example` berisi placeholder.
+- [ ] Sajikan lewat HTTPS di belakang reverse proxy; aktifkan header keamanan (HSTS, `X-Content-Type-Options`, `X-Frame-Options`/CSP) di lapisan proxy.
+- [ ] Pindahkan folder `backend/uploads/` ke volume persisten/objek storage produksi; foto lama tidak ikut repo sehingga unggahan harus dipindah terpisah.
+- [ ] Batasi ukuran/tipe unggahan (sudah divalidasi server) dan lakukan backup database + uploads sebelum go-live.
+- [ ] Monitoring log error, rotasi log, dan rate limit login di lapisan proxy/aplikasi.
+- [ ] Jalankan ulang `api-test.ps1`, `auth-test.js`, `ui-test.js`, dan `npm run build` pada konfigurasi produksi (dengan akun QA, tanpa data pelanggan nyata).
 
 ---
 

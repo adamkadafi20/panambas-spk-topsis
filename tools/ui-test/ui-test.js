@@ -1,8 +1,12 @@
 const puppeteer = require('puppeteer-core');
 const fs = require('fs');
+const path = require('path');
 
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const BASE = 'http://localhost:4000';
+const BASE = process.env.PANAMBAS_BASE_URL || 'http://localhost:4000';
+const stamp = Date.now();
+const qaEmail = `qa.ui.regress.${stamp}@panambas.test`;
+const qaPassword = 'Panambas2026';
 const results = [];
 const consoleErrors = [];
 
@@ -25,6 +29,34 @@ async function track(page) {
     if (url.includes('favicon')) return;
     consoleErrors.push(`requestfailed: ${url} ${req.failure() ? req.failure().errorText : ''}`);
   });
+}
+
+async function cleanupQaUser() {
+  try {
+    const mysql = require(path.join(__dirname, '..', '..', 'backend', 'node_modules', 'mysql2', 'promise'));
+    const envPath = path.join(__dirname, '..', '..', 'backend', '.env');
+    const env = {};
+    for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (m) env[m[1]] = m[2].replace(/^"(.*)"$/, '$1');
+    }
+    const pool = mysql.createPool({
+      host: env.DB_HOST || '127.0.0.1',
+      port: Number(env.DB_PORT || 3306),
+      user: env.DB_USER,
+      password: env.DB_PASSWORD,
+      database: env.DB_NAME || 'panambas_spk',
+    });
+    const [rows] = await pool.query('SELECT id FROM users WHERE email = ?', [qaEmail]);
+    if (rows.length) {
+      await pool.query('DELETE FROM activity_logs WHERE user_id = ?', [rows[0].id]);
+      await pool.query('DELETE FROM users WHERE id = ?', [rows[0].id]);
+    }
+    await pool.end();
+    return rows.length ? 'akun QA dihapus' : 'tidak ada akun QA untuk dibersihkan';
+  } catch (error) {
+    return `gagal membersihkan akun QA: ${error.message}`;
+  }
 }
 
 async function login(page, email, password, expectedPath) {
@@ -101,36 +133,49 @@ async function assertRoute(page, path, expectedTexts, label) {
       fail('Role guard pelanggan tidak bisa masuk /admin', error);
     }
 
-    // Full consultation wizard
+    // Full consultation wizard — memakai akun QA terisolasi agar riwayat pelanggan asli tidak berubah
+    let qaContext = null;
     try {
-      await page.goto(`${BASE}/app/konsultasi`, { waitUntil: 'networkidle0' });
+      const registerResponse = await fetch(`${BASE}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'QA UI Regresi', email: qaEmail, password: qaPassword, confirmPassword: qaPassword }),
+      });
+      if (!registerResponse.ok) throw new Error(`registrasi QA gagal: HTTP ${registerResponse.status}`);
+
+      qaContext = await browser.createBrowserContext();
+      const qaPage = await qaContext.newPage();
+      await track(qaPage);
+      await login(qaPage, qaEmail, qaPassword, '/app');
+
+      await qaPage.goto(`${BASE}/app/konsultasi`, { waitUntil: 'networkidle0' });
       for (let i = 0; i < 3; i += 1) {
-        await page.evaluate(() => {
+        await qaPage.evaluate(() => {
           const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Lanjutkan'));
           if (!btn) throw new Error('tombol Lanjutkan tidak ada');
           btn.click();
         });
         await new Promise((r) => setTimeout(r, 350));
       }
-      await page.evaluate(() => {
+      await qaPage.evaluate(() => {
         const box = document.querySelector('input[type="checkbox"]');
         if (!box) throw new Error('checkbox persetujuan tidak ada');
         if (!box.checked) box.click();
       });
-      await page.evaluate(() => {
+      await qaPage.evaluate(() => {
         const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Proses Rekomendasi'));
         if (!btn) throw new Error('tombol Proses Rekomendasi tidak ada');
         btn.click();
       });
-      await page.waitForFunction(() => /^\/app\/hasil\/\d+$/.test(window.location.pathname), { timeout: 20000 });
-      await page.waitForFunction(() => document.body.innerText.includes('Peringkat lengkap'), { timeout: 15000 });
-      const body = await page.evaluate(() => document.body.innerText);
+      await qaPage.waitForFunction(() => /^\/app\/hasil\/\d+$/.test(window.location.pathname), { timeout: 20000 });
+      await qaPage.waitForFunction(() => document.body.innerText.includes('Peringkat lengkap'), { timeout: 15000 });
+      const body = await qaPage.evaluate(() => document.body.innerText);
       if (!body.includes('Rekomendasi #1')) throw new Error('kartu rekomendasi #1 tidak tampil');
-      ok('Wizard konsultasi 4 langkah sampai hasil TOPSIS', await page.evaluate(() => window.location.pathname));
+      ok('Wizard konsultasi 4 langkah sampai hasil TOPSIS', await qaPage.evaluate(() => window.location.pathname));
 
       // Traceability tabs
       for (const tab of ['Matriks Keputusan (X)', 'Normalisasi (R)', 'Terbobot (Y)', 'Jarak & Preferensi']) {
-        await page.evaluate((label) => {
+        await qaPage.evaluate((label) => {
           const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes(label));
           if (!btn) throw new Error(`tab ${label} tidak ada`);
           btn.click();
@@ -140,6 +185,8 @@ async function assertRoute(page, path, expectedTexts, label) {
       ok('Tab transparansi perhitungan dapat dibuka', '4 tab');
     } catch (error) {
       fail('Wizard konsultasi sampai hasil TOPSIS', error);
+    } finally {
+      if (qaContext) await qaContext.close();
     }
 
     // Mobile responsiveness + overflow
@@ -204,6 +251,9 @@ async function assertRoute(page, path, expectedTexts, label) {
   } finally {
     await browser.close();
   }
+
+  const qaCleanup = await cleanupQaUser();
+  console.log(`\nQA cleanup: ${qaCleanup}`);
 
   const failures = results.filter((r) => r.status === 'FAIL');
   console.log(`\n=== UI RESULT: ${results.length - failures.length} passed, ${failures.length} failed ===`);

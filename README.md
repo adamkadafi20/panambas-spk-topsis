@@ -98,7 +98,7 @@ tools/screenshots/
 ### C. Regresi lengkap
 
 ```powershell
-# API regresi modul (26 kasus)
+# API regresi modul (27 kasus)
 powershell -ExecutionPolicy Bypass -File .\tools\api-test.ps1
 
 # UI regresi modul (23 alur)
@@ -108,6 +108,9 @@ node ui-test.js
 
 # UI autentikasi: login tanpa demo, registrasi, role guard, logout (22 alur)
 node auth-test.js
+
+# Opsional: arahkan uji ke instance lain (default http://localhost:4000)
+$env:PANAMBAS_BASE_URL='http://localhost:4010'; node auth-test.js
 ```
 
 Uji API autentikasi (registrasi, role injection, guard, pesan generik) beserta pembersihan akun uji:
@@ -117,7 +120,7 @@ cd .\backend
 npm run test:auth
 ```
 
-> `tools/api-test.ps1` dan `ui-test.js` menulis data uji (konsultasi/rekomendasi) ke database. Untuk pemeriksaan autentikasi saja, gunakan `auth-test.js` yang tidak membuat konsultasi dan membersihkan akun uji secara manual bila diperlukan.
+> `tools/api-test.ps1` dan `ui-test.js` kini memakai akun QA terisolasi (`qa.*@panambas.test`) dan menghapusnya otomatis (beserta konsultasi/rekomendasi/log via cascade) sehingga data pelanggan lama tidak tersentuh. `auth-test.js` menguji autentikasi tanpa membuat konsultasi.
 
 > Tips saat kuota AI habis: cukup jalankan `check-ui.bat`, buka screenshot yang relevan, lalu lanjutkan pekerjaan dari status di `IMPLEMENTATION_PLAN.md`. Tidak perlu membuka ulang seluruh percakapan.
 
