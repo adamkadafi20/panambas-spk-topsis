@@ -6,8 +6,8 @@
 | --- | --- |
 | Nama produk | **Panambas** |
 | Judul akademik | Sistem Pendukung Keputusan Pemilihan Jenis Tanaman Hias Indoor Menggunakan Metode TOPSIS Berbasis Website |
-| Versi | 1.0.0 |
-| Tanggal rilis | 6 November 2026 |
+| Versi | 1.1.0 |
+| Tanggal rilis | 17 November 2026 |
 | Metode | TOPSIS (Technique for Order Preference by Similarity to Ideal Solution) |
 | Stack | React 18 + Vite + Tailwind CSS · Node.js + Express · MySQL/MariaDB |
 | Lokasi proyek | `C:\xampp\htdocs\panambas` |
@@ -43,7 +43,7 @@ Panambas menyediakan **sistem pendukung keputusan berbasis website** yang:
 | --- | --- | --- |
 | **Admin** | Pengelola data master dan laporan | Dashboard admin, CRUD tanaman, unggah foto, kelola kriteria & bobot, isi matriks 1–5, analitik & ekspor CSV, profil |
 | **Pelanggan** | Pengguna yang mencari rekomendasi | Dashboard pelanggan, katalog, detail tanaman, konsultasi, hasil TOPSIS, riwayat, favorit, panduan, perbandingan, profil |
-| **Tamu** | Belum login | Hanya halaman login dan registrasi pelanggan; seluruh route privat dialihkan ke `/login` |
+| **Tamu** | Belum login | Halaman login, registrasi pelanggan, dan lupa password; seluruh route privat dialihkan ke `/login` |
 
 Aturan penting:
 
@@ -60,20 +60,33 @@ Registrasi pelanggan:
 - Email harus unik. Password minimal 8 karakter, mengandung huruf dan angka, serta disimpan sebagai hash bcrypt.
 - Akun admin tidak dibuat melalui registrasi publik. Kredensial admin tidak ditampilkan di antarmuka maupun dokumentasi; password admin wajib diganti sebelum produksi melalui halaman profil.
 
+Profil, password, dan pemulihan akun:
+
+- Admin dan pelanggan memakai halaman profil yang sama. Pengguna hanya dapat mengubah akunnya sendiri.
+- Perubahan password **wajib** menyertakan password sebelumnya. Server memverifikasi dengan `bcrypt.compare` sebelum menyimpan hash baru.
+- Password baru minimal 8 karakter, maksimal 72 karakter, mengandung huruf dan angka, serta berbeda dari password lama.
+- Perubahan password dan reset password menaikkan `users.token_version`; token lama menjadi tidak valid. Server mengembalikan token baru agar perangkat yang sedang dipakai tetap login.
+- Foto profil dapat diunggah, diganti, dan dihapus. Format JPEG/PNG/WebP, maksimal 2 MB, diverifikasi dari signature file. Avatar tampil di navbar, sidebar, dan profil.
+- Lupa password memakai OTP enam digit melalui email: berlaku 5–10 menit, maksimal 5 percobaan, jeda kirim ulang 60 detik, batas per email/IP, disimpan sebagai hash, dan hanya dapat dipakai sekali. Setelah OTP benar, reset token sekali pakai berlaku 15 menit.
+- Respons permintaan OTP tidak membocorkan apakah email terdaftar. OTP tidak pernah dikembalikan API atau ditulis ke log produksi.
+- Pada pengembangan tanpa SMTP, `MAIL_DEV_LOG=true` menulis OTP ke `backend/logs/mail-dev.log`. Mode ini dilarang di produksi.
+- Konfigurasi SMTP memakai variabel `MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASS`, dan `MAIL_FROM` dari environment variable. Pemeriksaan aman tersedia lewat `npm run check:smtp` dan `GET /api/mail/health` (admin); keduanya tidak menampilkan password/App Password.
+- Kegagalan autentikasi Gmail (misalnya `EAUTH`) diterjemahkan menjadi pesan Indonesian yang menyarankan App Password; OTP gagal kirim dihapus dan respons tetap generik agar status email tidak bocor.
+
 ---
 
 ## 3. 12 Modul Wajib
 
 | # | Modul | Aktor | Route utama | Ringkasan |
 | --- | --- | --- | --- | --- |
-| 1 | Autentikasi & Otorisasi | Semua | `/login`, `/register` | Login JWT universal, registrasi pelanggan, sesi 7 hari, guard role, profil |
+| 1 | Autentikasi & Otorisasi | Semua | `/login`, `/register`, `/lupa-password` | Login JWT universal, registrasi pelanggan, OTP lupa password, sesi 7 hari, guard role, profil + avatar |
 | 2 | Dashboard Admin | Admin | `/admin` | Statistik, tren 6 bulan, aktivitas, tanaman teratas |
 | 3 | Katalog Tanaman | Pelanggan | `/app/katalog` | Pencarian, filter, sort, kartu tanaman |
 | 4 | CRUD Tanaman | Admin | `/admin/tanaman` | Tambah/ubah/hapus, unggah foto, validasi |
 | 5 | Kriteria & Bobot | Admin | `/admin/kriteria` | 8 kriteria, bobot total 100%, CRUD kriteria |
 | 6 | Matriks Keputusan | Admin | `/admin/matriks` | Skor 1–5 setiap tanaman × kriteria |
 | 7 | Konsultasi | Pelanggan | `/app/konsultasi` | Wizard 4 langkah, filter hewan & anggaran |
-| 8 | Hasil TOPSIS | Pelanggan | `/app/hasil/:id` | Ranking + 4 tabel transparansi |
+| 8 | Hasil TOPSIS | Pelanggan | `/app/hasil/:id`, `/app/hasil/:id/detail` | Ranking + 4 tabel transparansi + detail 7 tahap |
 | 9 | Riwayat | Pelanggan | `/app/riwayat` | Daftar konsultasi, dibuka ulang dari snapshot |
 | 10 | Favorit | Pelanggan | `/app/favorit` | Simpan/hapus tanaman favorit |
 | 11 | Panduan & Perbandingan | Pelanggan | `/app/panduan`, `/app/perbandingan` | Panduan perawatan, bandingkan 2–4 tanaman |
@@ -160,7 +173,9 @@ Jika tidak ada alternatif layak, API mengembalikan **422** beserta daftar pengec
 - Tidak ada `Math.random()` dalam perhitungan.
 - Input, bobot, matriks, solusi ideal, jarak, dan nilai preferensi dibulatkan maksimal 4 desimal.
 - Setiap konsultasi menyimpan `calculation` JSON berisi kriteria, A+, A−, total bobot, pengecualian, seluruh baris perhitungan, dan timestamp.
-- Halaman hasil membaca snapshot tersebut sehingga riwayat tetap dapat diaudit meskipun data master berubah.
+- Snapshot baru juga menyimpan `denominators`, `normalization`, `decisionScore`, `tieBreak`, serta rincian `distance` per baris (`dPlusTerms`, `dMinusTerms`, `dPlusSum`, `dMinusSum`) untuk halaman detail 7 tahap.
+- Normalisasi Panambas memakai `x / max(kolom)` (benefit) atau `min(kolom) / x` (cost), **bukan normalisasi vektor**. Catatan ini ditampilkan pada halaman detail.
+- Halaman hasil membaca snapshot tersebut sehingga riwayat tetap dapat diaudit meskipun data master berubah. Snapshot lama tanpa rincian jarak dihitung ulang dari angka yang tersimpan tanpa mengubah rumus.
 
 ### 6.5 Alasan rekomendasi
 
@@ -182,8 +197,11 @@ Alasan dibuat dari kriteria dengan skor kecocokan ≥ 4, diurutkan menurun, maks
 | BR-08 | Riwayat menampilkan snapshot saat konsultasi dibuat | Data master berubah tidak mengubah hasil lama |
 | BR-09 | Admin tidak bisa menghapus kriteria terakhir | API 400 |
 | BR-10 | Email unik; password registrasi/perubahan minimal 8 karakter dan mengandung huruf serta angka | API 400/409 |
-| BR-11 | Upload hanya gambar JPG/PNG/WebP, maksimal 2 MB | API 400 |
-| BR-12 | Foto tanaman/ruangan disimpan di server lokal | URL `/uploads/...` |
+| BR-11 | Upload hanya gambar JPG/PNG/WebP, maksimal 2 MB, diverifikasi dari signature file | API 400 |
+| BR-12 | Foto tanaman/ruangan/avatar disimpan di penyimpanan persisten; lokal memakai `/uploads/...`, produksi memakai Vercel Blob | URL tersimpan di database |
+| BR-13 | Perubahan password wajib password sebelumnya yang benar; password baru berbeda dari yang lama | API 400 |
+| BR-14 | OTP lupa password 6 digit, hashed, berlaku 5–10 menit, maksimal 5 percobaan, sekali pakai, dan dibatasi per email/IP | API 400/429 |
+| BR-15 | Reset password dan perubahan password membatalkan token lama melalui `token_version` | Token lama 401 |
 
 ---
 
@@ -191,7 +209,8 @@ Alasan dibuat dari kriteria dengan skor kecocokan ≥ 4, diurutkan menurun, maks
 
 - **Responsif:** 360px–1920px; sidebar menjadi drawer di mobile; tanpa overflow horizontal.
 - **Kinerja:** build produksi tanpa peringatan >500 kB setelah code splitting; API query terindeks; halaman data master < 1 detik pada data seed.
-- **Keamanan:** bcrypt (10 salt rounds), JWT 7 hari dengan secret dari `JWT_SECRET`, guard role di dua lapis, validasi input server-side, SQL parameterized, dan CORS dibatasi melalui `CLIENT_ORIGIN` (fallback terbuka hanya untuk pengembangan lokal).
+- **Keamanan:** bcrypt (10 salt rounds), JWT 7 hari dengan secret dari `JWT_SECRET` dan `tokenVersion`, guard role di dua lapis, validasi input server-side, SQL parameterized, CORS dibatasi melalui `CLIENT_ORIGIN` (fallback terbuka hanya untuk pengembangan lokal), OTP hashed dengan rate limit, dan validasi signature unggahan.
+- **Privasi:** OTP dan reset token tidak pernah dikembalikan ke klien; respons lupa password generik; hash password tidak pernah masuk respons atau log.
 - **Aksesibilitas:** label form, `aria-label` ikon tombol, fokus terlihat, kontras teks utama, modal dapat ditutup Escape.
 - **Bahasa:** antarmuka Bahasa Indonesia; format Rupiah `id-ID`; tanggal `id-ID`.
 - **Keandalan:** transaksi database untuk konsultasi dan penyimpanan matriks; error handler JSON konsisten.
@@ -203,16 +222,24 @@ Alasan dibuat dari kriteria dengan skor kecocokan ≥ 4, diurutkan menurun, maks
 
 - [x] 12 modul berfungsi dan saling terhubung.
 - [x] Login universal dan registrasi pelanggan berjalan; role akun baru selalu `customer`.
+- [x] Profil meminta password sebelumnya saat mengubah password; password baru di-hash dan token lama dibatalkan.
+- [x] Lupa password via OTP email berjalan pada mode pengembangan; pengiriman SMTP nyata belum diuji.
+- [x] Avatar dapat diunggah, diganti, dihapus, dan tampil langsung di navbar/sidebar/profil.
 - [x] 8 kriteria dengan bobot 20/10/10/15/15/10/15/5 = 100%.
 - [x] 8 alternatif konsisten di semua halaman.
 - [x] Konsultasi menghasilkan ranking TOPSIS deterministik dan snapshot tersimpan.
 - [x] Filter hewan dan anggaran bekerja serta menampilkan pengecualian.
 - [x] Riwayat hanya berisi konsultasi milik pengguna; detail memuat perhitungan.
+- [x] Halaman detail TOPSIS menampilkan 7 tahap dengan rumus, tabel, substitusi angka, dan snapshot lama tetap dapat dihitung ulang.
+- [x] Angka detail TOPSIS diverifikasi langsung terhadap snapshot konsultasi nyata lewat `npm run test:snapshot` (tanpa seed/reset data).
 - [x] Favorit dapat ditambah/dihapus dan bertahan setelah refresh.
 - [x] Admin dapat CRUD tanaman, mengatur bobot, mengisi matriks, dan mengekspor laporan.
 - [x] Build produksi disajikan Express di `http://localhost:4000`.
 - [x] Regresi API modul + auth API lulus (rincian & catatan data ada di `IMPLEMENTATION_PLAN.md`).
 - [x] UI test headless Chrome (regresi modul + auth) lulus tanpa error console/jaringan.
+- [x] Migrasi additive tersedia (`npm run migrate`); seed tetap destruktif dan tidak dipakai pada data yang dipertahankan.
+- [x] Backup database dibuat sebelum migrasi dan jumlah data utama diverifikasi.
+- [x] Konfigurasi Vercel (frontend/backend) dan ngrok didokumentasikan; deployment/tunnel nyata belum diuji.
 - [x] Tidak ada tombol tanpa aksi pada alur utama.
 - [x] Delapan dokumen SOT, README, skrip start/stop, dan alat cek tampilan tersedia.
 
@@ -224,11 +251,11 @@ Bukti pengujian dan perintahnya ada di `IMPLEMENTATION_PLAN.md`.
 
 - Registrasi akun admin publik (registrasi hanya untuk role `customer`).
 - Pembayaran, checkout, pengiriman, dan manajemen pesanan.
-- Notifikasi email/WhatsApp dan reset password via email.
+- Notifikasi email/WhatsApp selain OTP reset password.
 - Multi-tenant, multi-cabang, atau sinkronisasi cloud.
 - Rekomendasi berbasis machine learning.
 - Aplikasi mobile native.
-- Deployment internet publik (fokus hosting lokal XAMPP).
+- Deployment internet publik otomatis (konfigurasi Vercel dan ngrok telah disiapkan, tetapi belum dijalankan/diverifikasi pada lingkungan nyata).
 
 ---
 
@@ -256,5 +283,8 @@ Bukti pengujian dan perintahnya ada di `IMPLEMENTATION_PLAN.md`.
 4. `MODULE_SPEC.md` — kebenaran perilaku tiap modul.
 5. `DESIGN_SYSTEM.md` — kebenaran tampilan.
 6. `IMPLEMENTATION_PLAN.md` — status & bukti implementasi.
-7. `AGENTS.md` — aturan kerja agen/developer.
-8. `EXECUTION_PROMPT.md` — prompt pembangunan ulang.
+7. `docs/LAPORAN_PEMBELAJARAN_PANAMBAS.md` — laporan pembelajaran lengkap.
+8. `docs/DEPLOYMENT_VERCEL.md` — prosedur deployment Vercel.
+9. `docs/NGROK_DEMO.md` — prosedur demonstrasi ngrok.
+10. `AGENTS.md` — aturan kerja agen/developer.
+11. `EXECUTION_PROMPT.md` — prompt pembangunan ulang.

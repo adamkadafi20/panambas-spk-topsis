@@ -18,8 +18,9 @@ Semua request/response memakai **JSON** (`Content-Type: application/json`), kecu
 | Path | Komponen | Akses | Keterangan |
 | --- | --- | --- | --- |
 | `/` | `RootRedirect` | Semua | Menunggu sesi; tamu → `/login`, admin → `/admin`, pelanggan → `/app` |
-| `/login` | `Login` | Tamu | Form login universal tanpa akun demo; pengguna yang sudah login dialihkan ke beranda role |
+| `/login` | `Login` | Tamu | Form login universal tanpa akun demo; pengguna yang sudah login dialihkan ke beranda role; tautan “Lupa password?” |
 | `/register` | `Register` | Tamu | Registrasi pelanggan (nama, email, password, konfirmasi); pengguna yang sudah login dialihkan ke beranda role |
+| `/lupa-password` | `ForgotPassword` | Tamu | Wizard 3 langkah: email → kode OTP 6 digit → password baru; sukses langsung membuat sesi |
 | `*` | `NotFound` | Semua | Halaman 404 dengan tautan kembali |
 
 ### 1.2 Area Pelanggan (`role = customer`)
@@ -32,13 +33,15 @@ Layout: `DashboardLayout area="customer"` — sidebar Beranda, Katalog, Konsulta
 | `/app/katalog` | `Catalog` | `GET /api/plants` | Query URL: `search`, `category`, `care`, `petSafe=1`, `sort` (`name`, `priceAsc`, `priceDesc`, `newest`) |
 | `/app/katalog/:slug` | `PlantDetail` | `GET /api/plants/:slug` | Skor matriks, tips, peringatan, tombol favorit & bandingkan |
 | `/app/konsultasi` | `Consultation` | `GET /api/plants`, `GET /api/criteria`, `POST /api/consultations`, `POST /api/uploads` | Wizard 4 langkah: ruangan → rutinitas → hewan/catatan → review |
-| `/app/hasil/:id` | `Result` | `GET /api/consultations/:id` | Ranking + tab Matriks X, Normalisasi R, Terbobot Y, Jarak & Preferensi |
+| `/app/hasil/:id` | `Result` | `GET /api/consultations/:id` | Ranking + tab ringkas Matriks X, Normalisasi R, Terbobot Y, Jarak & Preferensi; tautan ke detail lengkap |
+| `/app/hasil/:id/detail` | `TopsisDetail` | `GET /api/consultations/:id` | Detail TOPSIS 7 tahap (accordion) dari snapshot, termasuk rumus dan penjelasan |
 | `/app/riwayat` | `History` | `GET /api/consultations` | Daftar konsultasi milik sendiri + pencarian |
 | `/app/riwayat/:id` | `Result` | `GET /api/consultations/:id` | Membuka hasil lama dari snapshot |
+| `/app/riwayat/:id/detail` | `TopsisDetail` | `GET /api/consultations/:id` | Detail TOPSIS 7 tahap untuk konsultasi lama |
 | `/app/favorit` | `Favorites` | `GET/POST/DELETE /api/favorites` | Empty state bila belum ada favorit |
 | `/app/panduan` | `Guide` | `GET /api/plants` | Panduan cahaya, siram, kelembapan, suhu, tips, peringatan |
 | `/app/perbandingan` | `Compare` | `GET /api/plants` | Query URL `plants=1,2,3`; maksimal 4 tanaman |
-| `/app/profil` | `Profile` | `GET /api/auth/me`, `PUT /api/auth/profile` | Ubah nama, telepon, alamat, password opsional |
+| `/app/profil` | `Profile` | `GET /api/auth/me`, `PUT /api/auth/profile`, `POST/DELETE /api/uploads/avatar` | Ubah nama, telepon, alamat, avatar, dan password (wajib password sebelumnya) |
 | `/app/*` salah | `NotFound` | — | 404 di dalam shell pelanggan |
 
 ### 1.3 Area Admin (`role = admin`)
@@ -52,7 +55,7 @@ Layout: `DashboardLayout area="admin"` — sidebar Dashboard, Data Tanaman, Krit
 | `/admin/kriteria` | `Criteria` | `GET/POST/PUT/DELETE /api/criteria`, `PUT /api/criteria/weights` | Total bobot live, validasi tepat 100% |
 | `/admin/matriks` | `Matrix` | `GET /api/matrix`, `PUT /api/matrix/:plantId` | Sel skor 1–5, simpan per baris |
 | `/admin/analitik` | `Analytics` | `GET /api/analytics/summary`, `GET /api/analytics/reports` | Filter periode, tabel laporan, ekspor CSV (dibuat di browser) |
-| `/admin/profil` | `Profile` | `GET /api/auth/me`, `PUT /api/auth/profile` | Sama dengan profil pelanggan |
+| `/admin/profil` | `Profile` | `GET /api/auth/me`, `PUT /api/auth/profile`, `POST/DELETE /api/uploads/avatar` | Sama dengan profil pelanggan |
 | `/admin/*` salah | `NotFound` | — | 404 di dalam shell admin |
 
 ### 1.4 Aturan redirect
@@ -64,6 +67,7 @@ Layout: `DashboardLayout area="admin"` — sidebar Dashboard, Data Tanaman, Krit
 5. Respons API `401` pada request selain login → hapus token & paksa `/login`.
 6. Setelah login sukses → admin `/admin`, pelanggan `/app`.
 7. Setelah konsultasi sukses → `/app/hasil/:id`.
+8. Setelah reset password via OTP sukses → sesi baru dipasang dan pengguna diarahkan ke beranda role.
 
 ---
 
@@ -103,7 +107,9 @@ Error:
 | `401` | Token tidak ada / kedaluwarsa / kredensial salah |
 | `403` | Role atau kepemilikan data tidak sesuai |
 | `404` | Resource/endpoint tidak ditemukan |
+| `409` | Konflik data (email sudah terdaftar) |
 | `422` | Aturan bisnis mencegah perhitungan (bobot ≠ 100%, tidak ada alternatif layak) |
+| `429` | Terlalu banyak permintaan OTP (batas per email/IP) |
 | `500` | Kesalahan server (pesan generik) |
 
 ### 2.3 Health check
@@ -126,18 +132,27 @@ Jika database putus: `500` + `{ "status": "error", "database": "disconnected" }`
 | --- | --- | --- | --- | --- |
 | `POST` | `/register` | Publik | `{ name, email, password, confirmPassword }` | `201 { message, user }` |
 | `POST` | `/login` | Publik | `{ email, password }` | `200 { token, user }` |
+| `POST` | `/forgot-password` | Publik | `{ email }` | `200 { message, cooldownSeconds, expiresInMinutes? }` |
+| `POST` | `/verify-otp` | Publik | `{ email, otp }` | `200 { message, resetToken, expiresInMinutes }` |
+| `POST` | `/reset-password` | Publik | `{ resetToken, password, confirmPassword }` | `200 { message, token, user }` |
 | `GET` | `/me` | Login | — | `200 { user }` |
-| `PUT` | `/profile` | Login | `{ name, phone?, address?, password? }` | `200 { message }` |
+| `PUT` | `/profile` | Login | `{ name, phone?, address?, currentPassword?, password?, confirmPassword? }` | `200 { message, user, token? }` |
 
 Aturan:
 
 - `email` dinormalisasi `trim().toLowerCase()` dan harus unik.
 - Registrasi selalu menyimpan role `customer`; nilai `role` dari body diabaikan.
-- `name` minimal 2 karakter; password registrasi/perubahan minimal 8 karakter serta mengandung huruf dan angka.
+- `name` minimal 2 karakter; password minimal 8 karakter, maksimal 72, serta mengandung huruf dan angka.
 - Password salah / email tidak ada → `401` pesan generik yang sama (tidak membocorkan status email).
 - Email dan role tidak dapat diubah dari endpoint profil.
-- Registrasi, login, dan perubahan profil dicatat ke `activity_logs`.
+- Registrasi, login, perubahan profil, unggah/hapus avatar, dan reset password dicatat ke `activity_logs`.
 - Respons registrasi tidak pernah memuat password atau hash password.
+- Mengubah password wajib menyertakan `currentPassword`; server memverifikasinya dengan `bcrypt.compare()`. Password baru harus berbeda dari password lama.
+- Perubahan password menaikkan `token_version`, sehingga token sesi lama tidak berlaku; respons menyertakan `token` baru.
+- Reset password: OTP 6 digit berlaku 5–10 menit (default 10), maksimal 5 percobaan, disimpan sebagai hash bcrypt, dan hanya dapat dipakai sekali. Resend dibatasi cooldown 60 detik, 5 permintaan per email dan 20 per IP dalam 15 menit (`429` untuk batas IP).
+- `forgot-password` selalu memberi pesan generik yang sama, baik email terdaftar maupun tidak. OTP **tidak pernah** dikembalikan di respons API atau log produksi.
+- `verify-otp` menghasilkan `resetToken` acak 32 byte (hash SHA-256 tersimpan di database), berlaku 15 menit dan sekali pakai. `reset-password` juga menaikkan `token_version` serta mengembalikan sesi baru.
+- OTP/token kedaluwarsa dibersihkan otomatis setelah 30 hari; data bisnis tidak tersentuh.
 
 Contoh respons login:
 
@@ -151,6 +166,7 @@ Contoh respons login:
     "role": "customer",
     "phone": "0812...",
     "address": "Bandung",
+    "avatar": "/uploads/avatar-2-....jpg",
     "createdAt": "2026-11-03T09:00:00.000Z"
   }
 }
@@ -317,6 +333,8 @@ Respons konsultasi berisi ringkasan preferensi, `eligibleCount`, `excludedCount`
 
 `GET /:id` mengembalikan snapshot `calculation` yang tersimpan, sehingga hasil lama tidak berubah saat data master diperbarui. Pelanggan lain → `403`; data tidak ada → `404`.
 
+Snapshot `calculation` memuat `criteria`, `rows`, `excluded`, `totalWeight`, `denominators`, `idealPositive`, `idealNegative`, `normalization`, `decisionScore`, `tieBreak`, dan `calculatedAt`. Setiap baris memuat `base`, `compat`, `values`, `normalized`, `weighted`, `distance` (`dPlusTerms`, `dMinusTerms`, `dPlusSum`, `dMinusSum`), `dPlus`, `dMinus`, `preference`, `rank`, dan `reasons`. Halaman `/app/hasil/:id/detail` dan `/app/riwayat/:id/detail` membaca snapshot ini; untuk snapshot lama tanpa `denominators`/`distance`, frontend menghitung ulang rincian dari angka tersimpan tanpa mengubah rumus atau hasil. Detail 7 tahap: matriks X (skor dasar/kecocokan 50/50), normalisasi R (pembagi max/min), terbobot Y (w desimal), solusi ideal A+/A− (nilai + tanaman sumber), jarak D+/D− (selisih, kuadrat, jumlah, akar), preferensi Ci (substitusi lengkap), serta peringkat & tie-break. Normalisasi vektor `x / √Σx²` tidak dipakai dan dijelaskan eksplisit pada Tahap 2.
+
 ### 3.6 Favorit — `/api/favorites`
 
 Seluruh endpoint **login**.
@@ -347,14 +365,30 @@ Ekspor CSV dilakukan di browser dari data `/reports` (tidak ada endpoint CSV ter
 
 | Method | Path | Akses | Body | Respons |
 | --- | --- | --- | --- | --- |
-| `POST` | `/` | Login | `multipart/form-data`, field `image` | `201 { message, url }` |
+| `POST` | `/` | Login | `multipart/form-data`, field `image` | `201 { message, url, driver }` |
+| `POST` | `/avatar` | Login | `multipart/form-data`, field `image` | `201 { message, avatar, url, driver, user }` |
+| `DELETE` | `/avatar` | Login | — | `200 { message, avatar: null, driver, user }` |
 
-- MIME harus `image/*`; ekstensi aman `jpg/jpeg/png/webp` (selain itu disimpan `.jpg`).
-- Maksimal **2 MB**.
-- File disimpan di `backend/uploads/` dan disajikan pada `/uploads/<filename>`.
-- Respons `400` bila tidak ada file; `401` bila tanpa token.
+- Hanya JPEG, PNG, dan WebP; tipe **diverifikasi dari signature byte file**, bukan dari nama atau header klien. Ekstensi diturunkan dari tipe hasil deteksi; nama file asli diabaikan.
+- Maksimal **2 MB**; field harus bernama `image` dan hanya satu file.
+- Nama file dibuat acak dan aman (`img-...` / `avatar-<userId>-...`); path traversal tidak mungkin karena nama pengguna tidak dipakai.
+- Driver penyimpanan: `local` (`backend/uploads/`, disajikan pada `/uploads/<filename>`) atau `vercel-blob` bila `STORAGE_DRIVER=vercel-blob` dan `BLOB_READ_WRITE_TOKEN` tersedia.
+- Avatar lama dihapus **setelah** referensi database berhasil diperbarui. Kegagalan hapus file lama hanya dicatat sebagai peringatan dan tidak membatalkan perubahan.
+- Respons `400` untuk file kosong/format salah/terlalu besar; `401` tanpa token.
 
-### 3.9 Static & fallback
+### 3.9 Kesehatan SMTP — `/api/mail`
+
+| Method | Path | Akses | Respons |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Admin | `200 { configured, mode, host, port, secure, user, fromConfigured, devLogEnabled, verified, message }` |
+
+- Melakukan `transporter.verify()` (koneksi + autentikasi) tanpa mengirim email.
+- `user` sudah dimasker; `MAIL_PASS`/App Password **tidak pernah** masuk respons atau log.
+- `mode`: `smtp` (terkonfigurasi), `dev-log` (lokal tanpa SMTP), atau `disabled`.
+- Gagal autentikasi Gmail menghasilkan pesan `502` yang menyarankan App Password, bukan password Gmail biasa.
+- Alternatif CLI: `cd backend; npm run check:smtp`.
+
+### 3.10 Static & fallback
 
 - `GET /uploads/*` → file unggahan.
 - `GET /plants/*` (dari `frontend/dist/plants`) → gambar seed.
@@ -398,8 +432,9 @@ Authorization: Bearer <token>
 # Semua halaman SPA harus 200 dan memuat <div id="root">
 $routes = @('/', '/app', '/app/katalog', '/app/konsultasi', '/app/riwayat',
   '/app/favorit', '/app/panduan', '/app/perbandingan', '/app/profil',
-  '/admin', '/admin/tanaman', '/admin/kriteria', '/admin/matriks',
-  '/admin/analitik', '/login', '/register', '/tidak-ada')
+  '/app/hasil/1/detail', '/admin', '/admin/tanaman', '/admin/kriteria',
+  '/admin/matriks', '/admin/analitik', '/login', '/register',
+  '/lupa-password', '/tidak-ada')
 foreach ($r in $routes) {
   $res = Invoke-WebRequest -Uri "http://localhost:4000$r" -UseBasicParsing
   "{0,-24} {1} {2}" -f $r, $res.StatusCode, ($res.Content -match '<div id="root">')

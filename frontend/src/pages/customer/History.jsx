@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarDays,
+  Calculator,
   ChevronRight,
   Crown,
   History as HistoryIcon,
@@ -152,9 +153,14 @@ export default function History() {
                           {item.excludedCount ? <span className="block text-[10px] text-amber-600">{item.excludedCount} dikecualikan</span> : null}
                         </td>
                         <td className="text-right">
-                          <Link to={`/app/riwayat/${item.id}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:border-leaf-300 hover:text-leaf-700">
-                            Detail <ChevronRight className="h-3.5 w-3.5" />
-                          </Link>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <Link to={`/app/riwayat/${item.id}/detail`} className="inline-flex items-center gap-1 rounded-lg border border-leaf-200 bg-leaf-50 px-2.5 py-1.5 text-[11px] font-bold text-leaf-700 hover:border-leaf-300">
+                              <Calculator className="h-3.5 w-3.5" /> Hitung
+                            </Link>
+                            <Link to={`/app/riwayat/${item.id}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:border-leaf-300 hover:text-leaf-700">
+                              Detail <ChevronRight className="h-3.5 w-3.5" />
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     ))}

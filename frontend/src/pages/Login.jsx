@@ -111,7 +111,12 @@ export default function Login() {
         </div>
 
         <div>
-          <label className="label" htmlFor="password">Password</label>
+          <div className="flex items-center justify-between gap-2">
+            <label className="label" htmlFor="password">Password</label>
+            <Link to="/lupa-password" className="text-xs font-semibold text-leaf-700 hover:text-leaf-800">
+              Lupa password?
+            </Link>
+          </div>
           <div className="relative">
             <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input

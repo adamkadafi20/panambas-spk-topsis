@@ -159,7 +159,7 @@ export default function DashboardLayout({ area = 'customer' }) {
 
       <div className="border-t border-white/10 p-4">
         <div className="flex items-center gap-3">
-          <Avatar name={user?.name} size="md" className="bg-leaf-500/20 text-leaf-200" />
+          <Avatar name={user?.name} src={user?.avatar} size="md" className="bg-leaf-500/20 text-leaf-200" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-white">{user?.name}</p>
             <p className="truncate text-[11px] text-white/45">{user?.email}</p>
@@ -214,7 +214,7 @@ export default function DashboardLayout({ area = 'customer' }) {
               </span>
             </div>
             <NavLink to={area === 'admin' ? '/admin/profil' : '/app/profil'} className="ml-1 flex items-center gap-2 rounded-xl p-1.5 hover:bg-white">
-              <Avatar name={user?.name} size="sm" />
+              <Avatar name={user?.name} src={user?.avatar} size="sm" />
               <span className="hidden max-w-[140px] truncate text-xs font-semibold text-ink-800 md:block">{user?.name}</span>
             </NavLink>
           </div>

@@ -240,10 +240,19 @@ export default function PlantDetail() {
         <div className="card p-5 sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-base font-semibold text-ink-900">Skor matriks keputusan</h2>
+              <h2 className="font-display text-base font-semibold text-ink-900">Skor awal matriks keputusan</h2>
               <p className="mt-0.5 text-xs text-slate-500">Penilaian admin pada skala 1–5 untuk setiap kriteria.</p>
             </div>
-            <Badge tone="dark">TOPSIS</Badge>
+            <Badge tone="dark">Matriks X</Badge>
+          </div>
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600" />
+            <p className="text-[11px] leading-relaxed text-sky-800">
+              Nilai C1–C8 di bawah adalah <strong>skor dasar admin</strong>, yaitu sebagian dari matriks keputusan awal.
+              Ini belum seluruh proses TOPSIS. Perhitungan lengkap (normalisasi, pembobotan, solusi ideal, jarak, Ci,
+              ranking) ditampilkan setelah Anda menyelesaikan konsultasi melalui tombol{' '}
+              <strong>Lihat Detail Perhitungan TOPSIS</strong> pada halaman hasil.
+            </p>
           </div>
           <div className="mt-4 space-y-3">
             {scores.map((score) => (

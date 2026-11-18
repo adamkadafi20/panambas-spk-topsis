@@ -9,7 +9,15 @@ if (!secret) {
 }
 
 export function signToken(user) {
-  return jwt.sign({ id: user.id, role: user.role }, secret, { expiresIn: '7d' });
+  return jwt.sign(
+    {
+      id: user.id,
+      role: user.role,
+      tokenVersion: Number(user.token_version ?? user.tokenVersion ?? 0),
+    },
+    secret,
+    { expiresIn: '7d' }
+  );
 }
 
 export const requireAuth = asyncHandler(async (req, res, next) => {
@@ -21,13 +29,18 @@ export const requireAuth = asyncHandler(async (req, res, next) => {
   try {
     const payload = jwt.verify(token, secret);
     const users = await query(
-      'SELECT id, name, email, role, phone, address, created_at FROM users WHERE id = ?',
+      'SELECT id, name, email, role, phone, address, avatar, token_version, created_at FROM users WHERE id = ?',
       [payload.id]
     );
     if (!users.length) {
       return res.status(401).json({ message: 'Akun tidak ditemukan.' });
     }
-    req.user = users[0];
+    const user = users[0];
+    const tokenVersion = Number(payload.tokenVersion ?? 0);
+    if (tokenVersion !== Number(user.token_version)) {
+      return res.status(401).json({ message: 'Sesi telah berakhir karena perubahan keamanan akun. Silakan login kembali.' });
+    }
+    req.user = user;
     next();
   } catch {
     res.status(401).json({ message: 'Sesi kedaluwarsa. Silakan login kembali.' });

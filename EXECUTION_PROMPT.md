@@ -43,7 +43,7 @@ ALUR KERJA
 6. Laporkan: modul, file berubah, hasil uji, sisa pekerjaan.
 
 TARGET
-Semua 12 modul berfungsi, terhubung ke backend MySQL, lulus 26 API test dan 23 UI test, serta dapat diakses di http://localhost:4000.
+Semua 12 modul berfungsi, terhubung ke backend MySQL, lulus 26 API test, 26 UI test, 24 auth UI test, 59 auth API test, dan 36 uji TOPSIS, serta dapat diakses di http://localhost:4000.
 
 Mulai dengan membaca dokumen dan melaporkan status, lalu kerjakan modul pertama yang belum selesai. Jangan menulis ulang seluruh aplikasi.
 ```

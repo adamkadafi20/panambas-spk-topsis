@@ -5,11 +5,12 @@ Sistem Pendukung Keputusan (SPK) pemilihan tanaman hias indoor menggunakan metod
 | | |
 | --- | --- |
 | Frontend | React 18 + Vite + Tailwind CSS + React Router + Lucide |
-| Backend | Node.js + Express + JWT + bcrypt + multer |
+| Backend | Node.js + Express + JWT + bcrypt + multer + Nodemailer |
 | Database | MySQL/MariaDB (`panambas_spk`) |
 | Hosting lokal | **http://localhost:4000** (frontend produksi + API) |
-| Autentikasi | Login universal (admin/pelanggan) + registrasi pelanggan mandiri |
-| Data | 8 tanaman · 8 kriteria · bobot 100% · akun admin + pelanggan terdaftar |
+| Autentikasi | Login universal, registrasi pelanggan, avatar, ubah password terverifikasi, lupa password via OTP email |
+| Penyimpanan | Lokal `backend/uploads` atau Vercel Blob (produksi) |
+| Data | 8 tanaman seed · 8 kriteria · bobot 100% · akun admin + pelanggan terdaftar |
 
 ---
 
@@ -40,6 +41,9 @@ Aplikasi terbuka di **http://localhost:4000**.
 - Pelanggan baru dapat mendaftar sendiri melalui `/register` (nama lengkap, email, password, konfirmasi password). Role akun baru selalu `customer`.
 - Password minimal 8 karakter dan harus mengandung huruf serta angka. Password disimpan sebagai hash bcrypt.
 - Admin dan pelanggan diarahkan otomatis ke dashboard sesuai role yang diverifikasi backend.
+- **Lupa password** tersedia di `/lupa-password`: email → OTP 6 digit → password baru. OTP dikirim via email (Gmail App Password) dan hanya dapat dipakai sekali.
+- **Ubah password** di halaman Profil wajib mengisi password sebelumnya; server memverifikasinya dan menonaktifkan sesi lama.
+- **Avatar** dapat diunggah, diganti, dan dihapus dari halaman Profil (JPEG/PNG/WebP, maksimal 2 MB).
 - Kredensial admin tidak dicantumkan di dokumentasi. Ganti password admin melalui halaman **Profil → Ubah password** sebelum produksi.
 
 ---
@@ -101,23 +105,34 @@ tools/screenshots/
 # API regresi modul (27 kasus)
 powershell -ExecutionPolicy Bypass -File .\tools\api-test.ps1
 
-# UI regresi modul (23 alur)
+# UI regresi modul (26 alur)
 cd .\tools\ui-test
 npm install   # sekali saja
 node ui-test.js
 
-# UI autentikasi: login tanpa demo, registrasi, role guard, logout (22 alur)
+# UI autentikasi: login, registrasi, profil, avatar, OTP, role guard (24 alur)
 node auth-test.js
 
+HEAD
 # Opsional: arahkan uji ke instance lain (default http://localhost:4000)
 $env:PANAMBAS_BASE_URL='http://localhost:4010'; node auth-test.js
+
+# Unit helper detail TOPSIS (33 kasus)
+cd ..\..\frontend
+npm run test:detail
+2780454 (Finalize Panambas TOPSIS and production features)
 ```
 
-Uji API autentikasi (registrasi, role injection, guard, pesan generik) beserta pembersihan akun uji:
+Uji backend (tanpa seed/reset):
 
 ```powershell
 cd .\backend
-npm run test:auth
+npm run test:auth     # 60 kasus auth, password, avatar, OTP (salah/kedaluwarsa/terpakai)
+npm run test:topsis   # 36 kasus perhitungan + detail snapshot
+npm run test:snapshot # 479 kasus integritas angka dari snapshot konsultasi nyata
+npm run test:mailer   # 10 kasus keamanan status/error SMTP
+npm run check:smtp    # cek koneksi/autentikasi SMTP (tanpa mengirim email, tanpa membocorkan kredensial)
+npm run test:gmail    # kirim 1 email OTP tes ke MAIL_USER via SMTP (kode tidak dicetak)
 ```
 
 > `tools/api-test.ps1` dan `ui-test.js` kini memakai akun QA terisolasi (`qa.*@panambas.test`) dan menghapusnya otomatis (beserta konsultasi/rekomendasi/log via cascade) sehingga data pelanggan lama tidak tersentuh. `auth-test.js` menguji autentikasi tanpa membuat konsultasi.
@@ -132,11 +147,11 @@ Distribusi dokumen + source (tanpa `node_modules`, `.env`, dan screenshot) terse
 
 **Pelanggan**
 
-1. Login universal, registrasi pelanggan, dan profil.
+1. Login universal, registrasi pelanggan, profil, avatar, ubah password terverifikasi, dan lupa password via OTP.
 2. Beranda ringkasan.
 3. Katalog + pencarian/filter/detail.
 4. Konsultasi wizard 4 langkah.
-5. Hasil TOPSIS + 4 tabel transparansi perhitungan.
+5. Hasil TOPSIS + 4 tabel transparansi + detail perhitungan 7 tahap.
 6. Riwayat konsultasi (snapshot).
 7. Favorit.
 8. Panduan perawatan.
@@ -159,18 +174,24 @@ Detail perilaku: `MODULE_SPEC.md`.
 ```
 panambas/
 ├─ backend/                 # Express API + seed + upload
-│  ├─ src/routes/           # auth, plants, criteria, matrix, consultations,
-│  │                        # favorites, analytics, uploads
-│  ├─ src/utils/topsis.js   # mesin TOPSIS deterministik
-│  └─ src/db/               # schema.sql, seed.js
+│  ├─ api/index.js          # entry Vercel Functions
+│  ├─ src/app.js            # aplikasi API murni
+│  ├─ src/server.js         # listen + static frontend lokal
+│  ├─ src/routes/           # auth, passwordReset, plants, criteria, matrix,
+│  │                        # consultations, favorites, analytics, uploads
+│  ├─ src/utils/topsis.js   # mesin TOPSIS deterministik + detail
+│  ├─ src/utils/            # imageStorage, mailer, publicUser
+│  └─ src/db/               # schema.sql, seed.js, migrate.js, migrations/
 ├─ frontend/                # React + Vite + Tailwind
-│  ├─ src/pages/            # customer/* dan admin/*
-│  ├─ src/components/       # layout + UI reusable
-│  ├─ src/lib/              # api client, constants, format
+│  ├─ src/pages/            # customer/*, admin/*, Login, Register,
+│  │                        # ForgotPassword, Profile, NotFound
+│  ├─ src/components/       # layout + UI reusable + Avatar
+│  ├─ src/lib/              # api client, constants, format, topsisDetail
 │  └─ dist/                 # build produksi (disajikan backend)
+├─ docs/                    # laporan pembelajaran, deployment, ngrok
 ├─ tools/
 │  ├─ api-test.ps1
-│  ├─ ui-test/              # ui-test.js, screenshot.js
+│  ├─ ui-test/              # ui-test.js, auth-test.js, screenshot.js
 │  └─ screenshots/          # hasil cek tampilan
 ├─ start-panambas.bat
 ├─ check-ui.bat
@@ -199,10 +220,11 @@ cd backend
 Copy-Item .env.example .env
 # edit .env: isi DB_PASSWORD, JWT_SECRET, dan CLIENT_ORIGIN
 npm install
-# npm run seed   # opsional, hanya untuk instalasi lokal baru
+npm run migrate   # NON-DESTRUKTIF: menerapkan migrasi yang belum ada
+# npm run seed    # opsional, hanya untuk instalasi lokal baru
 ```
 
-`npm run seed` bersifat **destruktif**: menghapus tabel lama dan mengisi data awal (8 tanaman, 8 kriteria, akun, konsultasi, favorit). **Jangan jalankan pada database yang datanya ingin dipertahankan.**
+`npm run seed` bersifat **destruktif**: menghapus tabel lama dan mengisi data awal (8 tanaman, 8 kriteria, akun, konsultasi, favorit). **Jangan jalankan pada database yang datanya ingin dipertahankan.** Gunakan `npm run migrate` untuk database yang sudah berisi data.
 
 ### Environment Variable
 
@@ -213,10 +235,22 @@ npm install
 | `DB_USER` | Ya | User database |
 | `DB_PASSWORD` | Ya | Password database (jangan di-commit) |
 | `DB_NAME` | Ya | Nama database, default `panambas_spk` |
+| `DB_SSL` | Produksi | `true` untuk koneksi TLS ke MySQL terkelola |
+| `DB_SSL_REJECT_UNAUTHORIZED` | Produksi | Set `false` hanya bila penyedia memakai certificate self-signed |
 | `PORT` | Tidak | Port API, default `4000` |
 | `JWT_SECRET` | Ya saat produksi | Secret penandatangan JWT; wajib diisi pada `NODE_ENV=production` |
 | `CLIENT_ORIGIN` | Produksi | Origin frontend yang diizinkan, pisahkan dengan koma bila lebih dari satu |
 | `NODE_ENV` | Produksi | Set `production` agar `JWT_SECRET` wajib tersedia |
+| `STORAGE_DRIVER` | Produksi | `local` (default) atau `vercel-blob` |
+| `BLOB_READ_WRITE_TOKEN` | Produksi | Token Vercel Blob bila `STORAGE_DRIVER=vercel-blob` |
+| `MAIL_HOST` / `MAIL_PORT` | OTP | Gmail `smtp.gmail.com` / `587` (STARTTLS) atau `465` (`MAIL_SECURE=true`) |
+| `MAIL_SECURE` | OTP | `false` untuk 587, `true` untuk 465 |
+| `MAIL_USER` / `MAIL_PASS` | OTP | Email Gmail + **App Password 16 karakter** (bukan password akun) |
+| `MAIL_FROM` | OTP | Nama + email pengirim, mis. `Panambas <no-reply@...>` |
+| `MAIL_DEV_LOG` | Lokal | `true` hanya untuk pengembangan; menulis OTP ke `backend/logs/mail-dev.log`, tidak aktif di produksi |
+| `OTP_TTL_MINUTES` | Tidak | Masa berlaku OTP 5–10 menit (default 10) |
+| `OTP_MAX_ATTEMPTS` | Tidak | Percobaan OTP 3–10 (default 5) |
+| `VITE_API_BASE_URL` | Frontend | Hanya bila API dipisah dari frontend; jangan isi rahasia |
 
 Generate secret yang kuat, misalnya:
 
@@ -224,7 +258,7 @@ Generate secret yang kuat, misalnya:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-Jangan pernah menaruh `.env`, password database, atau `JWT_SECRET` di repositori/frontend.
+Jangan pernah menaruh `.env`, password database, App Password, token Blob, atau `JWT_SECRET` di repositori/frontend. Variabel `VITE_*` terlihat oleh browser.
 
 ---
 
@@ -252,6 +286,19 @@ npm run build
 
 ---
 
+## Deployment (persiapan, belum dijalankan)
+
+- **Vercel**: frontend root `frontend` (build `npm run build`, output `dist`, SPA rewrite) dan backend sebagai Vercel Functions melalui `backend/api/index.js`. Database wajib MySQL eksternal dengan TLS, bukan XAMPP lokal.
+- **Penyimpanan produksi**: set `STORAGE_DRIVER=vercel-blob` + `BLOB_READ_WRITE_TOKEN`; filesystem Vercel tidak persisten.
+- **Email OTP**: set Gmail App Password pada environment Vercel; jangan aktifkan `MAIL_DEV_LOG` di produksi.
+- **Jangan jalankan seed** di produksi. Backup database, lalu jalankan migrasi non-destruktif.
+- Panduan lengkap: `docs/DEPLOYMENT_VERCEL.md`.
+- **Demo sementara via ngrok**: `ngrok http 4000`, lindungi dengan Basic Auth/Google OAuth, jangan pernah membuka port MySQL 3306. Panduan: `docs/NGROK_DEMO.md`. Authtoken tidak boleh di-commit.
+
+Status: konfigurasi dan dokumen siap, tetapi belum ada URL Vercel/ngrok nyata dan kredensial produksi belum tersedia. Jangan mengklaim deploy berhasil sebelum diuji.
+
+---
+
 ## Dokumentasi SOT
 
 | Dokumen | Isi |
@@ -262,6 +309,9 @@ npm run build
 | `DATA_MODEL.md` | Tabel, relasi, snapshot perhitungan |
 | `ROUTES.md` | Route frontend & kontrak API |
 | `IMPLEMENTATION_PLAN.md` | Urutan, status, bukti uji, troubleshooting |
+| `docs/LAPORAN_PEMBELAJARAN_PANAMBAS.md` | Laporan pembelajaran lengkap BAB I–X + lampiran (versi `.docx` dan `.pdf` tersedia di folder yang sama) |
+| `docs/DEPLOYMENT_VERCEL.md` | Langkah deploy Vercel + MySQL + Blob + email |
+| `docs/NGROK_DEMO.md` | Demo sementara via ngrok + keamanan |
 | `AGENTS.md` | Kontrak kerja AI/developer |
 | `EXECUTION_PROMPT.md` | Prompt siap pakai untuk memulai/melanjutkan |
 
@@ -276,11 +326,12 @@ Hierarki: `SOT.md` → `DATA_MODEL.md` → `ROUTES.md` → `MODULE_SPEC.md` → 
 | `HEALTH-FAIL` / API tidak jalan | Backend/MySQL mati | `.\start-panambas.bat` |
 | `ECONNREFUSED 3306` | MySQL belum hidup | Start MySQL XAMPP / jalankan launcher |
 | `Access denied for user 'panambas'` | User/password DB beda | Sesuaikan `backend/.env` |
-| Halaman login tapi data kosong | Database belum di-seed | `cd backend; npm run seed` |
+| Halaman login tapi data kosong | Database baru belum dimigrasi/diisi | `cd backend; npm run migrate`; seed hanya untuk instalasi baru |
 | Perubahan tidak terlihat | `dist/` belum di-build | `cd frontend; npm run build` |
 | Port 4000 dipakai proses lain | Instance lama masih hidup | `.\stop-panambas.bat` lalu start lagi |
 | Screenshot gagal | Chrome/Edge tidak ada | Install Chrome atau ubah `BROWSER_CANDIDATES` di `tools/ui-test/screenshot.js` |
-| UI test gagal login | Seed belum dijalankan | `npm run seed` di backend |
+| UI test gagal login | Data/akun uji tidak tersedia | Periksa database; jangan seed database berisi data pengguna |
+| OTP tidak terkirim | Kredensial SMTP belum diisi atau App Password ditolak | Isi `MAIL_*`; jalankan `cd backend; npm run check:smtp` lalu `npm run test:gmail`, atau buka `GET /api/mail/health` sebagai admin; untuk lokal set `MAIL_DEV_LOG=true` dan cek `backend/logs/mail-dev.log` |
 
 Log backend: `backend/logs/api.out.log` dan `backend/logs/api.err.log`.
 

@@ -4,12 +4,18 @@ Dokumen ini mencatat **urutan implementasi, status aktual, bukti pengujian, dan 
 
 | Atribut | Nilai |
 | --- | --- |
-| Versi implementasi | 1.0.0 |
+| Versi implementasi | 1.2.0 |
 | Mulai | 3 November 2026 |
-| Selesai | 6 November 2026 |
+| Selesai fitur inti | 6 November 2026 |
+| Finalisasi keamanan & deployment | 17 November 2026 |
 | Lokasi | `C:\xampp\htdocs\panambas` |
+<<<<<<< HEAD
 | Status | **Selesai & teruji** (12/12 modul; auth 29/29 API + 22/22 UI; regresi UI 23/23; regresi API 27/27) |
 | Pembaruan terakhir | 9 November 2026 — isolasi akun uji, verifikasi placeholder foto, audit keamanan pra-produksi (tanpa reset database) |
+=======
+| Status | **Fitur inti & finalisasi selesai** (12/12 modul; auth 60/60, TOPSIS 36/36, API 26/26, UI 26/26, auth UI 24/24) |
+| Pembaruan terakhir | 18 November 2026 — verifikasi angka snapshot TOPSIS nyata, regressi penuh, perbaikan konsistensi dokumen |
+>>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 
 ---
 
@@ -42,8 +48,11 @@ Dokumen ini mencatat **urutan implementasi, status aktual, bukti pengujian, dan 
 | 11 | Modul 11 — Panduan & Perbandingan | Panduan perawatan, bandingkan 2–4 tanaman | ✅ |
 | 12 | Modul 12 — Analitik & Laporan | Agregat, filter periode, ekspor CSV | ✅ |
 | 13 | Backend & Database | Express + MySQL, seed, API, hosting produksi | ✅ |
-| 14 | Pengujian | 26 API test + 23 UI test + cek route + build | ✅ |
-| 15 | Dokumentasi & tooling | 8 dokumen SOT, README, skrip start/check, ZIP | ✅ |
+| 14 | Pengujian | 26 API test + 26 UI test + auth 60/60 + TOPSIS 36/36 + cek route + build | ✅ |
+| 15 | Dokumentasi & tooling | Dokumen SOT, README, laporan pembelajaran, skrip start/check | ✅ |
+| 16 | Finalisasi autentikasi | Verifikasi password lama, token versioning, avatar, OTP lupa password | ✅ |
+| 17 | Detail TOPSIS | Halaman 7 tahap dari snapshot + helper fallback + uji perhitungan | ✅ |
+| 18 | Persiapan deployment | Split `app.js`/`server.js`, entry Vercel, env contoh, dokumen Vercel/ngrok | ✅ (belum di-deploy) |
 
 ---
 
@@ -52,31 +61,40 @@ Dokumen ini mencatat **urutan implementasi, status aktual, bukti pengujian, dan 
 ```
 panambas/
 ├─ backend/
+│  ├─ api/index.js            # entry Vercel Functions (tanpa listen)
 │  ├─ src/
-│  │  ├─ server.js            # Express, static frontend, SPA fallback
-│  │  ├─ config/db.js         # pool mysql2
-│  │  ├─ middleware/auth.js   # JWT + role guard
+│  │  ├─ app.js               # Express API (tanpa listen/static)
+│  │  ├─ server.js            # listen + static frontend + SPA fallback
+│  │  ├─ config/db.js         # pool mysql2 (+ SSL/pooling produksi)
+│  │  ├─ middleware/auth.js   # JWT + role guard + token version
 │  │  ├─ middleware/error.js  # 404 + error handler JSON
-│  │  ├─ routes/              # auth, plants, criteria, matrix,
+│  │  ├─ routes/              # auth, passwordReset, plants, criteria, matrix,
 │  │  │                       # consultations, favorites, analytics, uploads
-│  │  ├─ utils/topsis.js      # mesin TOPSIS
-│  │  └─ db/                  # schema.sql + seed.js
-│  ├─ uploads/                # gambar unggahan
+│  │  ├─ utils/topsis.js      # mesin TOPSIS + detail snapshot
+│  │  ├─ utils/imageStorage.js# local / Vercel Blob, validasi signature
+│  │  ├─ utils/mailer.js      # Nodemailer Gmail / dev log
+│  │  └─ db/                  # schema.sql, seed.js, migrate.js, migrations/
+│  ├─ uploads/                # gambar unggahan lokal
+│  ├─ vercel.json
 │  └─ .env                    # kredensial lokal (jangan di-commit)
 ├─ frontend/
 │  ├─ src/
-│  │  ├─ pages/               # customer/*, admin/*, Login, Profile, NotFound
-│  │  ├─ components/          # layout, UI reusable, PlantCard, ProtectedRoute
+│  │  ├─ pages/               # customer/*, admin/*, Login, Register,
+│  │  │                       # ForgotPassword, Profile, TopsisDetail, NotFound
+│  │  ├─ components/          # layout, UI reusable, PlantCard, Avatar, ProtectedRoute
 │  │  ├─ context/             # AuthContext, ToastContext
 │  │  ├─ hooks/               # useFavorites
-│  │  └─ lib/                 # api client, constants label, format
+│  │  └─ lib/                 # api client, constants, format, topsisDetail
 │  ├─ public/plants/          # 8 gambar seed
-│  └─ dist/                   # build produksi yang disajikan Express
+│  ├─ dist/                   # build produksi (gitignored)
+│  └─ vercel.json             # SPA rewrite
+├─ docs/                      # laporan pembelajaran, deployment, ngrok
 ├─ tools/                     # skrip uji API/UI & screenshot
+├─ backups/                   # backup database (gitignored)
 └─ *.md                       # dokumen SOT
 ```
 
-Frontend produksi dan API berjalan di **satu origin** `http://localhost:4000`, sehingga tidak ada masalah CORS pada mode produksi.
+Frontend produksi dan API berjalan di **satu origin** `http://localhost:4000` saat lokal. Pada Vercel, frontend statis dan `/api` berada pada domain yang sama; `VITE_API_BASE_URL` hanya diperlukan bila API dipisah.
 
 ---
 
@@ -112,6 +130,7 @@ cd C:\xampp\htdocs\panambas\backend
 Copy-Item .env.example .env   # sesuaikan bila perlu
 npm install
 # npm run seed                # OPSIONAL & DESTRUKTIF — jangan pada data yang dipertahankan
+npm run migrate               # NON-DESTRUKTIF: terapkan migrasi yang belum jalan
 npm start                     # http://localhost:4000
 ```
 
@@ -148,30 +167,56 @@ Dari root proyek:
 | Perintah | Fungsi |
 | --- | --- |
 | `npm run seed` (backend) | Reset tabel ke data seed (destruktif) |
+| `npm run migrate` (backend) | Terapkan migrasi SQL non-destruktif + catat di `schema_migrations` |
 | `npm start` (backend) | Jalankan API + frontend produksi di port 4000 |
 | `npm run dev` (backend) | Watch mode API |
+| `npm run test:auth` (backend) | Uji 60 kontrak auth, password, avatar, OTP |
+| `npm run test:topsis` (backend) | Uji 36 perhitungan + detail snapshot TOPSIS |
+| `npm run test:snapshot` (backend) | Uji 479 integritas angka dari snapshot konsultasi nyata (baru & lama) |
+| `npm run test:mailer` (backend) | Uji 10 kasus keamanan status/error SMTP |
+| `npm run check:smtp` (backend) | Cek koneksi + autentikasi SMTP tanpa mengirim email |
+| `npm run test:gmail` (backend) | Kirim 1 email OTP tes ke `MAIL_USER` (kode tidak dicetak) |
 | `npm run dev` (frontend) | Vite dev server port 5173 |
 | `npm run build` (frontend) | Build produksi ke `dist` |
 | `.\tools\api-test.ps1` | Uji 26 kontrak API |
-| `.\tools\ui-test\ui-test.js` | Uji 23 alur UI headless Chrome |
-| `.\tools\ui-test\auth-test.js` | Uji login universal, registrasi, role guard, logout, responsif |
-| `npm run test:auth` (backend) | Uji 29 kontrak API auth + pembersihan akun uji |
+| `.\tools\ui-test\ui-test.js` | Uji 26 alur UI headless Chrome |
+| `.\tools\ui-test\auth-test.js` | Uji 24 alur auth, avatar, OTP, role guard, responsif |
 | `.\check-ui.bat` | Screenshot + smoke check halaman utama |
 
 ---
 
 ## 7. Bukti Pengujian
 
+<<<<<<< HEAD
 ### 7.1 API regresi modul — 27/27 lulus
+=======
+### 7.1 Perlindungan data & migrasi
+
+Sebelum migrasi pada 17 November 2026:
+
+- Backup penuh: `backups/panambas_spk-20261117-105549.sql`.
+- Pemeriksaan jumlah baris tabel utama sebelum/sesudah migrasi; tidak ada `seed`, `DROP`, `TRUNCATE`, atau reset skema.
+- Migrasi `2026-11-17-profile-avatar-otp.sql` hanya menambah kolom/tabel: `users.avatar`, `users.token_version`, `password_reset_otps`, `password_reset_tokens`, `schema_migrations`.
+- Tanaman tambahan pengguna (ID 14, `ssss`), akun lama, konsultasi, dan rekomendasi tetap utuh.
+- Semua uji berjalan pada database yang sama tanpa menghapus data lama.
+
+### 7.2 API regresi modul — 26/26 lulus
+>>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 
 Cakupan:
 
 - Health check + koneksi database.
 - Login admin/pelanggan, password salah, route tanpa token.
 - Guard role (pelanggan tidak bisa matriks admin).
+<<<<<<< HEAD
 - Katalog minimal 8 tanaman seed + kelengkapan slug, detail + 8 skor.
 - Bobot total 100%, validasi bobot < 100.
 - Matriks kriteria–tanaman lengkap, simpan idempoten.
+=======
+- Katalog 8 tanaman seed + toleransi tanaman tambahan, detail + 8 skor.
+- Bobot total 100%, validasi bobot < 100.
+- Matriks 8×8 (atau lebih sesuai data), simpan idempoten.
+>>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 - Konsultasi TOPSIS (201), ranking menurun, filter hewan, snapshot perhitungan.
 - Konsultasi pelanggan lain → 403.
 - Favorit tambah/daftar/hapus.
@@ -186,17 +231,21 @@ Perintah:
 powershell -ExecutionPolicy Bypass -File .\tools\api-test.ps1
 ```
 
+<<<<<<< HEAD
 Catatan (9 November 2026): dua kasus lama yang mengharapkan tepat **8 tanaman** kini memverifikasi **minimal 8 tanaman seed + kelengkapan slug**, sehingga tetap lulus dengan **9 tanaman** (ada tanaman tambahan `ssss` buatan pengguna, id 14) yang sengaja **tidak dihapus**. Skrip juga memakai akun QA terisolasi (`qa.api.*@panambas.test`) yang dihapus otomatis, sehingga konsultasi/favorit akun pelanggan lama tidak tersentuh. Hasil run: **27/27 lulus**.
+=======
+Catatan: uji tidak menghapus tanaman ID 14 (`ssss`) atau data pengguna. Kasus yang membutuhkan jumlah tanaman memakai toleransi/penanda data seed agar tetap lulus tanpa merusak data.
+>>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 
-### 7.2 UI regresi modul — 23/23 lulus, tanpa error console/network
+### 7.3 UI regresi modul — 26/26 lulus, tanpa error console/network
 
 Cakupan:
 
 - Login pelanggan & admin lewat form.
-- 9 halaman pelanggan + 6 halaman admin.
+- 9 halaman pelanggan + 6 halaman admin + halaman detail TOPSIS.
 - Role guard dua arah (`/admin` ↔ `/app`).
 - Wizard konsultasi 4 langkah sampai `/app/hasil/:id`.
-- 4 tab transparansi perhitungan.
+- 4 tab transparansi perhitungan + 7 tahap accordion detail.
 - Modal tambah tanaman.
 - Responsif 390px tanpa overflow horizontal.
 
@@ -208,7 +257,7 @@ npm install
 node ui-test.js
 ```
 
-### 7.3 Auth API — 29/29 lulus
+### 7.4 Auth & keamanan API — 60/60 lulus
 
 Perintah:
 
@@ -227,12 +276,20 @@ Skrip uji dijalankan terhadap API lokal dengan database yang sama (tanpa seed/re
 - Pelanggan baru dapat login dan `GET /auth/me` mengembalikan role `customer`.
 - Pelanggan ditolak `403` pada `GET /matrix`, `GET /analytics/summary`, dan `PUT /criteria/weights`.
 - Tanpa token → `401` pada endpoint privat; token dimodifikasi → `401`.
-- Admin tetap dapat mengakses matriks dan analitik.
-- Katalog publik tetap `200`.
+- Ubah password tanpa password sebelumnya/lama salah/konfirmasi salah ditolak; password lama tetap berlaku.
+- Ubah password valid → token baru; token lama ditolak setelah `token_version` naik.
+- Avatar: unggah/ganti/hapus, validasi signature/MIME/ukuran, file lama dihapus setelah DB diperbarui.
+- Lupa password: pesan generik untuk email tidak terdaftar, OTP salah/kedaluwarsa/berulang ditolak, rate limit, dan reset token sekali pakai.
+- Reset password valid mengembalikan sesi baru dan menonaktifkan token lama.
+- OTP tidak muncul di respons API maupun log uji.
 
-Akun uji dihapus kembali setelah pengujian (dengan backup baris akun + log ke folder temp); data lama tidak berubah.
+Akun/data uji dibersihkan otomatis setelah pengujian; data lama tidak dihapus.
 
+<<<<<<< HEAD
 ### 7.4 Auth UI — 22/22 lulus
+=======
+### 7.5 Auth UI — 24/24 lulus, tanpa error console/network
+>>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 
 Perintah:
 
@@ -245,25 +302,101 @@ Cakupan:
 
 - Halaman login tidak memuat teks/kredensial akun demo; field email & password kosong.
 - Layout dua kolom desktop (panel branding + form) dan panel kiri tersembunyi di mobile.
-- Tautan “Daftar sebagai Pelanggan” menuju `/register`.
+- Tautan “Daftar sebagai Pelanggan” menuju `/register` dan “Lupa password?” menuju `/lupa-password`.
 - Form registrasi lengkap; validasi nama, email, password, dan konfirmasi tampil.
 - Registrasi lewat UI → redirect ke `/login` dengan banner sukses → login → `/app`.
 - Logout pelanggan dan admin menghapus sesi; route privat kembali ke `/login`.
 - Pelanggan lama tetap dapat login; pelanggan tidak bisa membuka `/admin`; admin diarahkan dari `/app` ke `/admin`.
-- Pelanggan membuka hasil rekomendasi tersimpan (snapshot) tanpa membuat konsultasi baru.
+- Profil: ubah password dengan verifikasi password lama, unggah/ganti/hapus avatar, dan pembaruan topbar.
+- Alur lupa password 3 langkah memakai OTP dev-log; OTP salah ditolak; reset sukses membuat sesi baru.
+- Pelanggan membuka hasil rekomendasi tersimpan (snapshot) dan detail 7 tahap tanpa membuat konsultasi baru.
 - Menu admin (tanaman, kriteria, matriks, analitik) dapat dibuka.
-- Login dan registrasi pada viewport 390px tanpa overflow horizontal.
+- Login, registrasi, profil, dan halaman detail pada viewport 390px tanpa overflow horizontal.
 - Akun uji UI dibersihkan otomatis setelah pengujian.
 
+<<<<<<< HEAD
 Catatan (8 November 2026): seluruh 22 alur auth lulus. Satu-satunya error console adalah `404` dari `/uploads/img-1794023323076-756575.jpg`, yaitu foto tanaman sisa uji `ssss` (plant id 14) yang filenya tidak ada di `backend/uploads/`. Error tersebut berasal dari data lama, bukan dari alur autentikasi, dan datanya sengaja tidak dihapus.
 
 ### 7.5 Route SPA
+=======
+### 7.6 Perhitungan TOPSIS — 36/36 lulus
+>>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 
-Semua route (`/`, `/app/*`, `/admin/*`, `/login`, `/register`, halaman tidak dikenal) mengembalikan `200` dan memuat `<div id="root">`; API tidak dikenal mengembalikan `404 JSON`.
+Perintah:
 
-### 7.6 Build
+```powershell
+cd .\backend
+npm run test:topsis
+```
 
-`npm run build` sukses tanpa peringatan ukuran chunk (manual chunk: react, charts, icons).
+Cakupan:
+
+- Normalisasi benefit `x / max(kolom)` dan cost `min(kolom) / x` (bukan normalisasi vektor).
+- Skor keputusan `50% skor admin + 50% kecocokan`.
+- Solusi ideal A+/A−, jarak D+/D−, preferensi Ci, pembulatan 4 desimal.
+- Tie-break harga lebih rendah.
+- Filter hewan dan anggaran (+25%).
+- Field detail snapshot: `denominators`, `distance`, `normalization`, `decisionScore`, `tieBreak`.
+- Fallback detail untuk snapshot lama tanpa rincian jarak.
+
+### 7.7 Detail TOPSIS dari snapshot konsultasi nyata — 479/479 lulus
+
+Perintah:
+
+```powershell
+cd .\backend
+npm run test:snapshot
+```
+
+Skrip mengambil snapshot terbaru dan snapshot lama dari database yang sama tanpa mengubah data. Setiap angka pada halaman detail diverifikasi ulang terhadap snapshot: pembagi normalisasi, R, Y, A+/A−, selisih dan kuadrat jarak, D+/D−, Ci, urutan peringkat, serta fallback snapshot lama.
+
+Bukti pada data terbaru (konsultasi #37, 9 alternatif, total bobot 100%):
+
+- Juara **Spider Plant** dengan D+ `0,0221`, D− `0,1188`, Ci `0,8432`.
+- Contoh C1 (benefit, 20%): pembagi `4,5`; Spider Plant `x = 4,5 → r = 1,0000 → y = 0,2000`.
+- Snapshot memuat rincian jarak tersimpan.
+- Snapshot lama #1 (3 alternatif) tetap direproduksi dengan rincian jarak yang dihitung ulang; juara Spider Plant, Ci `0,7431`.
+
+### 7.8 Detail TOPSIS front-end — 33/33 lulus
+
+```powershell
+cd .\frontend
+npm run test:detail
+```
+
+Menguji helper `topsisDetail.js`: komponen 50/50, pembagi max/min, substitusi normalisasi/terbobot, A+/A− beserta tanaman sumber, rincian jarak, substitusi Ci, alasan peringkat, tie-break, dan fallback snapshot lama.
+
+### 7.9 SMTP aman — 10/10 lulus
+
+`npm run test:mailer` memastikan status SMTP menyamarkan user, tidak pernah memuat password, serta pesan `EAUTH`/timeout/koneksi aman dan berbahasa Indonesia. Tidak ada koneksi jaringan pada uji ini.
+
+Untuk kredensial nyata, tersedia `npm run check:smtp` (verify tanpa kirim email) dan `npm run test:gmail` (kirim satu email OTP tes ke `MAIL_USER`; kode tidak dicetak). Keduanya belum dijalankan dengan kredensial Gmail karena `MAIL_HOST`/`MAIL_USER`/`MAIL_PASS` belum diisi di `backend/.env`. Mode lokal aktif tetap `dev-log`.
+
+### 7.10 Route SPA
+
+Semua route (`/`, `/app/*`, `/admin/*`, `/login`, `/register`, `/lupa-password`, halaman detail, halaman tidak dikenal) mengembalikan `200` dan memuat `<div id="root">`; API tidak dikenal mengembalikan `404 JSON`.
+
+### 7.11 Build
+
+`npm run build` sukses tanpa error (2202 modul, manual chunk: react, charts, icons).
+
+### 7.12 Persiapan deployment — belum diuji di infrastruktur nyata
+
+Laporan pembelajaran juga tersedia dalam format `.docx` (82 halaman) dan `.pdf` di `docs/`, dihasilkan dari sumber Markdown yang sama.
+
+Yang sudah dibuat:
+
+- `backend/src/app.js` (API murni) + `backend/src/server.js` (listen/static) + `backend/api/index.js` (entry Vercel Functions).
+- `frontend/vercel.json` (SPA rewrite) dan `backend/vercel.json`.
+- Dukungan MySQL TLS/pooling produksi, `STORAGE_DRIVER=vercel-blob`, dan env contoh.
+- Dokumen `docs/DEPLOYMENT_VERCEL.md` dan `docs/NGROK_DEMO.md`.
+
+Yang **belum** dapat diklaim selesai:
+
+- Tidak ada URL Vercel nyata; deployment belum dijalankan.
+- MySQL produksi/TLS, kredensial Gmail App Password, dan Vercel Blob belum tersedia.
+- Pengiriman email nyata dan migrasi produksi belum diuji.
+- ngrok belum dijalankan pada sesi ini.
 
 ### 7.7 Verifikasi ulang laptop rumah (8 November 2026)
 
@@ -329,15 +462,15 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 
 | Modul | Bukti utama | Status |
 | --- | --- | --- |
-| 1 Autentikasi | Login universal, registrasi pelanggan, guard role, profil, logout | ✅ |
+| 1 Autentikasi | Login universal, registrasi, verifikasi password lama, avatar, OTP reset, guard role, logout | ✅ |
 | 2 Dashboard Admin | Statistik, tren, aktivitas | ✅ |
-| 3 Katalog | 8 tanaman, filter, detail | ✅ |
+| 3 Katalog | 8 tanaman seed + data tambahan, filter, detail | ✅ |
 | 4 CRUD Tanaman | Create/update/delete + upload | ✅ |
 | 5 Kriteria & Bobot | Total 100%, CRUD, C9 | ✅ |
 | 6 Matriks | 8×8, skor 1–5 | ✅ |
 | 7 Konsultasi | Wizard 4 langkah, validasi | ✅ |
-| 8 TOPSIS | Deterministik, snapshot, 4 tabel | ✅ |
-| 9 Riwayat | Milik sendiri, buka ulang | ✅ |
+| 8 TOPSIS | Deterministik, snapshot, 4 tabel + detail 7 tahap | ✅ |
+| 9 Riwayat | Milik sendiri, buka ulang + detail | ✅ |
 | 10 Favorit | Persist, empty state | ✅ |
 | 11 Panduan & Banding | 2–4 tanaman | ✅ |
 | 12 Analitik | Filter periode, CSV | ✅ |
@@ -347,12 +480,18 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 ## 9. Batasan yang Diketahui
 
 - Registrasi pelanggan mandiri sudah tersedia; registrasi admin publik tetap tidak diizinkan.
-- Deployment internet publik belum dikonfigurasi; backend masih berjalan di XAMPP lokal dan membutuhkan database MySQL yang dapat diakses dari host produksi.
+- Deployment internet publik **belum dijalankan**. Konfigurasi Vercel disiapkan, tetapi URL produksi, MySQL produksi/TLS, Vercel Blob, dan migrasi produksi belum diuji.
+- Pengiriman email OTP nyata belum diuji karena kredensial Gmail App Password belum tersedia. Pengujian lokal memakai `MAIL_DEV_LOG=true` yang hanya menulis ke `backend/logs/mail-dev.log` (tidak aktif di produksi).
+- Pemeriksaan SMTP aman sudah tersedia: `npm run check:smtp` dan `GET /api/mail/health` (admin). Status saat ini: `dev-log`, SMTP belum terkonfigurasi; hasil `check:smtp` tidak membocorkan kredensial.
+- Bila Gmail menolak autentikasi, backend mengembalikan pesan aman yang menyarankan App Password; OTP tetap dihapus dan respons `forgot-password` tetap generik.
+- ngrok belum dijalankan; panduan demo tersedia di `docs/NGROK_DEMO.md`. Tunnel hanya untuk demo sementara dan wajib dilindungi Basic Auth/Google OAuth.
 - Akun admin hasil seed pada database lokal masih memakai password awal. Ganti melalui **Profil → Ubah password** sebelum produksi; jangan reset database.
-- Reset password via email, notifikasi, pembayaran, dan aplikasi mobile di luar ruang lingkup.
+- Tanaman tambahan pengguna (ID 14, `ssss`) dan data lama sengaja dipertahankan; uji memakai toleransi, bukan menghapus data.
 - Ekspor CSV dibuat di browser, bukan endpoint server.
 - Bila total bobot kriteria diubah menjadi ≠ 100%, konsultasi sengaja ditolak `422` sampai admin merapikan bobot.
-- File `.env` berisi kredensial lokal; jangan dibagikan. Untuk produksi, ganti `JWT_SECRET` dan password database.
+- File `.env` berisi kredensial lokal; jangan dibagikan. Untuk produksi, ganti `JWT_SECRET`, password database, dan gunakan kredensial terpisah.
+- File unggahan lokal di `backend/uploads/` tidak persisten pada Vercel; produksi harus memakai `STORAGE_DRIVER=vercel-blob` atau penyimpanan objek lain.
+- Gambar tanaman tambahan yang berada di `backend/uploads/` perlu dipindahkan manual ke penyimpanan produksi bila tanaman tersebut dipakai.
 
 ---
 

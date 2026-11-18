@@ -193,11 +193,19 @@ export function calculateTopsis(plants, criteria, scoresMap, consultationInput) 
   const rows = weighted.map((row) => {
     let dPlus = 0;
     let dMinus = 0;
+    const dPlusTerms = {};
+    const dMinusTerms = {};
     for (const criterion of criteria) {
       const value = row.weighted[criterion.code];
+      const positiveDiff = round(value - idealPositive[criterion.code], 4);
+      const negativeDiff = round(value - idealNegative[criterion.code], 4);
+      dPlusTerms[criterion.code] = { difference: positiveDiff, squared: round(positiveDiff ** 2, 6) };
+      dMinusTerms[criterion.code] = { difference: negativeDiff, squared: round(negativeDiff ** 2, 6) };
       dPlus += (value - idealPositive[criterion.code]) ** 2;
       dMinus += (value - idealNegative[criterion.code]) ** 2;
     }
+    const dPlusSum = round(dPlus, 6);
+    const dMinusSum = round(dMinus, 6);
     dPlus = round(Math.sqrt(dPlus), 4);
     dMinus = round(Math.sqrt(dMinus), 4);
     const preference = dPlus + dMinus === 0 ? 0 : round(dMinus / (dPlus + dMinus), 4);
@@ -221,6 +229,12 @@ export function calculateTopsis(plants, criteria, scoresMap, consultationInput) 
       values: row.values,
       normalized: row.normalized,
       weighted: row.weighted,
+      distance: {
+        dPlusTerms,
+        dMinusTerms,
+        dPlusSum,
+        dMinusSum,
+      },
       dPlus,
       dMinus,
       preference,
@@ -238,8 +252,20 @@ export function calculateTopsis(plants, criteria, scoresMap, consultationInput) 
     excluded,
     criteria,
     totalWeight: round(totalWeight, 2),
+    denominators,
     idealPositive,
     idealNegative,
+    normalization: {
+      benefit: 'x / max(kolom)',
+      cost: 'min(kolom) / x',
+      note: 'Panambas tidak memakai normalisasi vektor (akar jumlah kuadrat) pada tahap normalisasi.',
+    },
+    decisionScore: {
+      formula: 'x = 50% skor dasar admin + 50% skor kecocokan preferensi',
+      baseWeight: 0.5,
+      compatibilityWeight: 0.5,
+    },
+    tieBreak: 'Nilai preferensi lebih tinggi; bila sama, harga lebih rendah.',
     calculatedAt: new Date().toISOString(),
   };
 }

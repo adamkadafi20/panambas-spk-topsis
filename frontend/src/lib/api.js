@@ -1,6 +1,20 @@
 export const TOKEN_KEY = 'panambas_token';
 export const USER_KEY = 'panambas_user';
 
+// Frontend dan API dapat berada pada origin berbeda (mis. Vercel + Vercel
+// Functions). Nilai kosong berarti satu origin seperti pada server lokal.
+const rawBase = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+export const API_BASE_URL = rawBase;
+
+/** Ubah referensi gambar relatif (/uploads/...) menjadi URL yang dapat dimuat. */
+export function assetUrl(value) {
+  const url = String(value || '').trim();
+  if (!url) return '';
+  if (/^(https?:)?\/\//i.test(url) || url.startsWith('data:') || url.startsWith('blob:')) return url;
+  if (url.startsWith('/') && API_BASE_URL) return `${API_BASE_URL}${url}`;
+  return url;
+}
+
 export async function apiRequest(path, { method = 'GET', body, headers = {}, isForm = false } = {}) {
   const token = localStorage.getItem(TOKEN_KEY);
   const options = {
@@ -15,7 +29,7 @@ export async function apiRequest(path, { method = 'GET', body, headers = {}, isF
     options.body = isForm ? body : JSON.stringify(body);
   }
 
-  const response = await fetch(`/api${path}`, options);
+  const response = await fetch(`${API_BASE_URL}/api${path}`, options);
   const text = await response.text();
   let data = {};
   try {
@@ -24,7 +38,8 @@ export async function apiRequest(path, { method = 'GET', body, headers = {}, isF
     data = { message: 'Respons server tidak valid.' };
   }
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/auth/login')) {
+    const publicPaths = ['/auth/login', '/auth/forgot-password', '/auth/verify-otp', '/auth/reset-password'];
+    if (response.status === 401 && !publicPaths.some((item) => path.startsWith(item))) {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
       if (!window.location.pathname.startsWith('/login')) {
@@ -49,4 +64,13 @@ export const api = {
     form.append('image', file);
     return apiRequest('/uploads', { method: 'POST', body: form, isForm: true });
   },
+  uploadAvatar: (file) => {
+    const form = new FormData();
+    form.append('image', file);
+    return apiRequest('/uploads/avatar', { method: 'POST', body: form, isForm: true });
+  },
+  deleteAvatar: () => apiRequest('/uploads/avatar', { method: 'DELETE' }),
+  forgotPassword: (email) => apiRequest('/auth/forgot-password', { method: 'POST', body: { email } }),
+  verifyOtp: (email, otp) => apiRequest('/auth/verify-otp', { method: 'POST', body: { email, otp } }),
+  resetPassword: (payload) => apiRequest('/auth/reset-password', { method: 'POST', body: payload }),
 };

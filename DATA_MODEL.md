@@ -42,6 +42,8 @@ Menyimpan akun admin dan pelanggan.
 | `role` | ENUM('admin','customer') | tidak | `customer` | Peran |
 | `phone` | VARCHAR(30) | ya | NULL | Profil |
 | `address` | VARCHAR(255) | ya | NULL | Profil |
+| `avatar` | VARCHAR(255) | ya | NULL | URL foto profil (`/uploads/...` atau Vercel Blob) |
+| `token_version` | INT UNSIGNED | tidak | 0 | Versi sesi; dinaikkan saat password berubah/direset |
 | `created_at` | TIMESTAMP | tidak | CURRENT_TIMESTAMP | Waktu dibuat |
 
 Indeks: PK `id`, UNIQUE `email`.
@@ -161,11 +163,54 @@ Jejak aktivitas untuk dashboard/audit.
 | --- | --- | --- |
 | `id` | INT UNSIGNED PK AI | ID |
 | `user_id` | INT UNSIGNED NULL | FK → users, SET NULL |
-| `type` | VARCHAR(40) | `consultation`, `criteria`, `matrix`, dll. |
+| `type` | VARCHAR(40) | `consultation`, `criteria`, `matrix`, `profile`, `auth`, dll. |
 | `message` | VARCHAR(255) | Deskripsi aktivitas |
 | `created_at` | TIMESTAMP | Waktu |
 
 Indeks: `idx_log_created(created_at)`.
+
+### 2.9 `password_reset_otps`
+
+Menyimpan OTP lupa password dalam bentuk hash.
+
+| Kolom | Tipe | Null | Default | Keterangan |
+| --- | --- | :---: | --- | --- |
+| `id` | INT UNSIGNED PK AI | tidak | — | ID |
+| `user_id` | INT UNSIGNED | tidak | — | FK → users, cascade |
+| `email` | VARCHAR(150) | tidak | — | Email tujuan |
+| `otp_hash` | VARCHAR(255) | tidak | — | Hash bcrypt OTP 6 digit |
+| `expires_at` | DATETIME | tidak | — | Masa berlaku |
+| `attempts` | INT UNSIGNED | tidak | 0 | Percobaan salah |
+| `max_attempts` | INT UNSIGNED | tidak | 5 | Batas percobaan |
+| `consumed_at` | DATETIME | ya | NULL | Dipakai/dibatalkan |
+| `request_ip` | VARCHAR(64) | ya | NULL | Untuk rate limit IP |
+| `created_at` | TIMESTAMP | tidak | CURRENT_TIMESTAMP | Waktu dibuat |
+
+Indeks: `(user_id, created_at)`, `(email, created_at)`, `(request_ip, created_at)`.
+
+### 2.10 `password_reset_tokens`
+
+Token sekali pakai setelah OTP terverifikasi.
+
+| Kolom | Tipe | Null | Default | Keterangan |
+| --- | --- | :---: | --- | --- |
+| `id` | INT UNSIGNED PK AI | tidak | — | ID |
+| `user_id` | INT UNSIGNED | tidak | — | FK → users, cascade |
+| `token_hash` | CHAR(64) UNIQUE | tidak | — | SHA-256 token mentah |
+| `expires_at` | DATETIME | tidak | — | Berlaku 15 menit |
+| `used_at` | DATETIME | ya | NULL | Ditandai setelah dipakai |
+| `created_at` | TIMESTAMP | tidak | CURRENT_TIMESTAMP | Waktu dibuat |
+
+Indeks: `(user_id)`, `(expires_at)`.
+
+### 2.11 `schema_migrations`
+
+Mencatat migrasi additive yang sudah diterapkan.
+
+| Kolom | Tipe | Keterangan |
+| --- | --- | --- |
+| `id` | VARCHAR(120) PK | Nama file migrasi |
+| `applied_at` | TIMESTAMP | Waktu diterapkan |
 
 ---
 
@@ -181,6 +226,18 @@ Disimpan saat konsultasi dibuat; dibaca ulang apa adanya oleh halaman hasil/riwa
   "idealPositive": { "C1": 0.1842, "C2": 0.0919 },
   "idealNegative": { "C1": 0.0641, "C2": 0.0381 },
   "totalWeight": 100,
+  "denominators": { "C1": 4.5, "C2": 4.5 },
+  "normalization": {
+    "benefit": "x / max(kolom)",
+    "cost": "min(kolom) / x",
+    "note": "Panambas tidak memakai normalisasi vektor (akar jumlah kuadrat) pada tahap normalisasi."
+  },
+  "decisionScore": {
+    "formula": "x = 50% skor dasar admin + 50% skor kecocokan preferensi",
+    "baseWeight": 0.5,
+    "compatibilityWeight": 0.5
+  },
+  "tieBreak": "Nilai preferensi lebih tinggi; bila sama, harga lebih rendah.",
   "excluded": [
     { "plantId": 1, "name": "Monstera Deliciosa", "reason": "Tidak aman untuk hewan peliharaan" }
   ],
@@ -194,6 +251,12 @@ Disimpan saat konsultasi dibuat; dibaca ulang apa adanya oleh halaman hasil/riwa
       "values": { "C1": 4.5, "C2": 4.5 },
       "normalized": { "C1": 1, "C2": 1 },
       "weighted": { "C1": 0.2, "C2": 0.1 },
+      "distance": {
+        "dPlusTerms": { "C1": { "difference": 0, "squared": 0 }, "C2": { "difference": 0, "squared": 0 } },
+        "dMinusTerms": { "C1": { "difference": 0.0444, "squared": 0.001971 }, "C2": { "difference": 0.0222, "squared": 0.000493 } },
+        "dPlusSum": 0.000000,
+        "dMinusSum": 0.002464
+      },
       "dPlus": 0.0421,
       "dMinus": 0.1987,
       "preference": 0.8251,
@@ -209,6 +272,8 @@ Catatan:
 
 - `base`/`compat`/`values`/`normalized`/`weighted` adalah objek berkunci kode kriteria.
 - `preference` = Ci; `rank` dimulai dari 1.
+- `denominators`, `normalization`, `decisionScore`, `tieBreak`, dan `distance` ditambahkan agar halaman detail 7 tahap dapat menampilkan rumus dan angka.
+- Snapshot lama yang belum memiliki field tersebut tetap dapat dibaca; frontend menghitung ulang dari angka yang tersimpan tanpa mengubah hasil.
 - Snapshot bersifat immutable secara bisnis: perubahan master setelahnya tidak mengubah hasil lama.
 - API detail menambahkan objek `consultation.preferences` yang merangkum input pelanggan, serta `recommendations` dari tabel untuk kebutuhan tampilan.
 
@@ -242,6 +307,8 @@ Password **tidak pernah disimpan sebagai teks biasa**. Kolom `users.password` be
 ### 4.3 Plants
 
 Lihat tabel lengkap di `SOT.md` §5. Ringkas: Monstera, Snake Plant, Peace Lily, Golden Pothos, ZZ Plant, Calathea, Aloe Vera, Spider Plant.
+
+> Database lokal saat ini juga berisi satu tanaman tambahan buatan pengguna, yaitu ID 14 dengan nama `ssss`. Data tersebut sengaja dipertahankan dan tidak termasuk dataset akademik 8 alternatif. Pengujian yang mengharapkan tepat 8 tanaman harus menyesuaikan jumlah aktual atau memfilter data seed.
 
 ### 4.4 Sample consultations
 
@@ -290,10 +357,20 @@ FROM consultations GROUP BY month ORDER BY month;
 ```powershell
 # Jalankan MySQL XAMPP terlebih dahulu, lalu:
 cd C:\xampp\htdocs\panambas\backend
+npm run migrate   # additive, aman untuk data yang sudah ada
+```
+
+`npm run migrate` hanya menerapkan file `.sql` baru di `src/db/migrations/` dan mencatatnya di `schema_migrations`. Perintah ini tidak menjalankan seed, tidak menghapus tabel, dan tidak mereset data.
+
+Untuk instalasi baru saja:
+
+```powershell
 npm run seed
 ```
 
 Seed bersifat **destruktif**: menjalankan `schema.sql` (DROP + CREATE) lalu mengisi ulang seluruh data. Jangan jalankan pada data produksi.
+
+> **Backup wajib:** sebelum migrasi pada database berisi data, buat dump SQL (mis. `mysqldump`) dan verifikasi jumlah baris tabel utama sebelum/sesudah migrasi.
 
 Membuat database/user awal (sekali):
 
@@ -315,6 +392,22 @@ DB_NAME=panambas_spk
 PORT=4000
 JWT_SECRET=<secret-acak-panjang>
 CLIENT_ORIGIN=http://localhost:5173
+
+# Produksi (opsional di lokal)
+DB_SSL=false
+DB_SSL_REJECT_UNAUTHORIZED=true
+DB_POOL_LIMIT=10
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_SECURE=false
+MAIL_USER=<alamat-gmail>
+MAIL_PASS=<app-password-gmail>
+MAIL_FROM="Panambas <no-reply@panambas.id>"
+MAIL_DEV_LOG=false
+STORAGE_DRIVER=local
+BLOB_READ_WRITE_TOKEN=
+OTP_TTL_MINUTES=10
+OTP_MAX_ATTEMPTS=5
 ```
 
 > **Penting:** nilai yang mengandung karakter khusus seperti `#` harus dikutip agar tidak dianggap komentar oleh dotenv. Gunakan password database dan `JWT_SECRET` yang unik untuk setiap lingkungan; jangan memakai nilai contoh di produksi.
@@ -325,7 +418,8 @@ CLIENT_ORIGIN=http://localhost:5173
 
 1. Jangan mengubah `schema.sql` tanpa memperbarui dokumen ini dan seeder.
 2. Setiap kolom baru harus punya default atau nullable agar seed lama tetap jalan.
-3. Jangan menyimpan password plaintext.
-4. Jangan mengubah snapshot historis; buat konsultasi baru bila perlu.
-5. Perubahan bobot/kriteria wajib menjaga total 100% sebelum rilis.
-6. Hapus data hanya melalui UI/endpoint agar log dan cascade konsisten.
+3. Untuk database berisi data, gunakan migrasi additive di `src/db/migrations/`; jangan mengedit data manual.
+4. Jangan menyimpan password plaintext atau OTP mentah.
+5. Jangan mengubah snapshot historis; buat konsultasi baru bila perlu.
+6. Perubahan bobot/kriteria wajib menjaga total 100% sebelum rilis.
+7. Hapus data hanya melalui UI/endpoint agar log dan cascade konsisten.

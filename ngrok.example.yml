@@ -1,0 +1,20 @@
+# Contoh konfigurasi ngrok untuk demo Panambas (TANPA authtoken asli).
+#
+# 1. Salin file ini menjadi ngrok.yml (sudah di-gitignore).
+# 2. Isi authtoken dari dashboard ngrok, atau jalankan:
+#      ngrok config add-authtoken <TOKEN_ANDA>
+# 3. Jalankan backend Panambas di port 4000, lalu:
+#      ngrok start panambas --config ngrok.yml
+#
+# Jangan pernah commit authtoken. Jangan memakai tunnel ini untuk produksi.
+
+version: "3"
+agent:
+  authtoken: GANTI_DENGAN_AUTHTOKEN_LOKAL
+
+tunnels:
+  panambas:
+    proto: http
+    addr: 4000
+    schemes:
+      - https

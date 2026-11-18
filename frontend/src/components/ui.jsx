@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, Loader2, X } from 'lucide-react';
+import { assetUrl } from '../lib/api';
 
 export const cx = (...values) => values.filter(Boolean).join(' ');
 
@@ -177,7 +178,12 @@ export function Field({ label, error, hint, required, children, className = '' }
   );
 }
 
-export function Avatar({ name = '', size = 'md', className = '' }) {
+export function Avatar({ name = '', src = '', alt, size = 'md', className = '' }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   const initials = name
     .split(' ')
     .filter(Boolean)
@@ -185,9 +191,19 @@ export function Avatar({ name = '', size = 'md', className = '' }) {
     .map((part) => part[0]?.toUpperCase())
     .join('');
   const sizes = { sm: 'h-8 w-8 text-[11px]', md: 'h-10 w-10 text-xs', lg: 'h-14 w-14 text-base' };
+  const resolved = assetUrl(src);
   return (
-    <span className={cx('grid shrink-0 place-items-center rounded-full bg-leaf-100 font-bold text-leaf-800', sizes[size], className)}>
-      {initials || '?'}
+    <span className={cx('grid shrink-0 place-items-center overflow-hidden rounded-full bg-leaf-100 font-bold text-leaf-800', sizes[size], className)}>
+      {resolved && !failed ? (
+        <img
+          src={resolved}
+          alt={alt || `Foto profil ${name || 'pengguna'}`}
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        initials || '?'
+      )}
     </span>
   );
 }

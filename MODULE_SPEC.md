@@ -6,7 +6,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 
 | Modul | Tamu | Pelanggan | Admin |
 | --- | :---: | :---: | :---: |
-| 1. Autentikasi & Otorisasi | Login, registrasi pelanggan | Profil, logout | Profil, logout |
+| 1. Autentikasi & Otorisasi | Login, registrasi, lupa password | Profil, avatar, logout | Profil, avatar, logout |
 | 2. Dashboard Admin | — | — | ✓ |
 | 3. Katalog Tanaman | — | ✓ | Tidak di navigasi |
 | 4. CRUD Tanaman | — | Baca saja | ✓ penuh |
@@ -25,24 +25,31 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 
 **Tujuan:** memberi akses aman sesuai peran dan menjaga sesi pengguna.
 
-**Route:** `/login`, `/register`, `/app/profil`, `/admin/profil`
+**Route:** `/login`, `/register`, `/lupa-password`, `/app/profil`, `/admin/profil`
 
 **API:**
 
 - `POST /api/auth/login`
 - `POST /api/auth/register`
+- `POST /api/auth/forgot-password`
+- `POST /api/auth/verify-otp`
+- `POST /api/auth/reset-password`
 - `GET /api/auth/me`
 - `PUT /api/auth/profile`
+- `POST/DELETE /api/uploads/avatar`
 
 **Fitur:**
 
-- Satu form login universal untuk admin dan pelanggan: email, password, toggle lihat password, tombol masuk.
+- Satu form login universal untuk admin dan pelanggan: email, password, toggle lihat password, tombol masuk, dan tautan **Lupa password?**.
 - Form registrasi pelanggan: nama lengkap, email, password, konfirmasi password, dengan tautan kembali ke login.
 - Redirect otomatis berdasarkan role dari respons backend: admin → `/admin`, pelanggan → `/app`; root `/` memilih tujuan sesuai role.
 - JWT disimpan di `localStorage`, berlaku 7 hari; `AuthContext` memulihkan sesi lewat `/auth/me`.
 - `ProtectedRoute` mengalihkan tamu ke `/login` dan role salah ke beranda role-nya.
 - Interceptor API menghapus sesi dan mengarahkan ke login saat menerima 401.
-- Profil: ubah nama, telepon, alamat, dan password; email/role read-only.
+- Profil: avatar (lihat/ganti/hapus), nama, telepon, alamat, dan password; email/role read-only.
+- Avatar langsung diperbarui di navbar/sidebar/profil setelah unggah atau hapus; pratinjau lokal ditampilkan sebelum simpan dan tombol batal mengembalikan avatar lama.
+- Ubah password memerlukan **Password Sebelumnya**, password baru, dan konfirmasi; input dikosongkan setelah berhasil/gagal serta pesan sukses/gagal ditampilkan di form.
+- Lupa password 3 langkah: masukkan email → verifikasi OTP 6 digit → buat password baru. Sukses memasang sesi baru dan mengarahkan ke beranda role.
 - Logout menghapus token dan state.
 
 **Aturan:**
@@ -50,11 +57,17 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - Password hash bcrypt; tidak pernah dikembalikan API.
 - Email unik dan dinormalisasi `trim().toLowerCase()`.
 - Registrasi selalu membuat role `customer`; nilai role dari request diabaikan.
-- Password registrasi/perubahan minimal 8 karakter serta mengandung huruf dan angka.
+- Password minimal 8 karakter, maksimal 72, mengandung huruf dan angka.
+- Password baru harus berbeda dari password sebelumnya dan diverifikasi terhadap hash lama dengan `bcrypt.compare()`; berlaku sama untuk admin dan pelanggan, hanya untuk akun sendiri.
+- Perubahan/reset password menaikkan `token_version`; token lama menjadi tidak valid dan klien menerima token baru.
 - Login salah → 401 dengan pesan generik yang sama untuk email tidak dikenal maupun password salah.
+- OTP 6 digit dibuat dengan `crypto.randomInt`, berlaku 5–10 menit (default 10), disimpan sebagai hash, maksimal 5 percobaan, sekali pakai, dan dibatasi cooldown 60 detik + rate limit per email/IP. OTP tidak pernah tampil di API, UI, atau log produksi.
+- Email tidak terdaftar tetap menerima pesan generik yang sama (tidak membocorkan keberadaan akun).
+- Reset token berupa nilai acak 32 byte, disimpan sebagai hash SHA-256, berlaku 15 menit dan sekali pakai.
+- Avatar: JPEG/PNG/WebP, maksimal 2 MB, tipe diverifikasi dari signature file, nama file acak; avatar lama dihapus setelah database diperbarui.
 - Tidak ada akun demo, kredensial pengujian, atau pilihan role pada antarmuka publik.
 
-**State:** loading saat memeriksa sesi, error kredensial/validasi, sukses toast + redirect, form disabled saat submit.
+**State:** loading saat memeriksa sesi, error kredensial/validasi, sukses toast + redirect, form disabled saat submit, cooldown OTP terlihat, dan status unggah avatar (memilih, mengunggah, berhasil, gagal).
 
 **Acceptance:**
 
@@ -66,6 +79,13 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - [x] Pelanggan tidak bisa membuka `/admin`; admin tidak bisa membuka `/app`.
 - [x] Logout menghapus sesi dan route privat kembali ke `/login`.
 - [x] Perubahan profil tersimpan dan tampil di topbar/sidebar.
+- [x] Ubah password tanpa password sebelumnya, password lama salah, atau konfirmasi tidak sama ditolak; password lama tidak berubah.
+- [x] Ubah password yang valid menghasilkan hash baru, token baru, dan sesi lama tidak berlaku.
+- [x] Avatar dapat diunggah, diganti, dan dihapus; file lama tidak lagi dirujuk; tampilan langsung diperbarui.
+- [x] File bukan gambar, lebih dari 2 MB, atau nama file mencurigakan ditolak; tidak ada path traversal.
+- [x] Alur lupa password mengirim/menyimpan OTP, menolak OTP salah/kedaluwarsa/berulang, dan hanya mengizinkan satu reset token.
+- [x] Respons lupa password tidak membocorkan keberadaan email dan tidak memuat OTP.
+- [x] Reset password berhasil membuat sesi baru dan menonaktifkan token lama.
 
 ---
 
@@ -114,7 +134,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - Sort: nama, harga termurah/termahal, perawatan.
 - Kartu tanaman: foto, kategori, nama, latin, harga, badge pet-safe, ringkasan kebutuhan.
 - Aksi favorit dan bandingkan langsung dari kartu.
-- Detail tanaman: galeri/foto, deskripsi, tips, warning, spesifikasi lengkap, skor matriks 8 kriteria, tanaman serupa, CTA konsultasi.
+- Detail tanaman: galeri/foto, deskripsi, tips, warning, spesifikasi lengkap, skor awal 8 kriteria (matriks X), catatan bahwa ini bukan proses TOPSIS lengkap, tanaman serupa, CTA konsultasi.
 - Empty state saat filter tidak menemukan hasil + reset filter.
 
 **Aturan:**
@@ -125,7 +145,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 
 **Acceptance:**
 
-- [x] 8 tanaman tampil konsisten.
+- [x] 8 tanaman seed tampil konsisten (data tambahan pengguna tetap tampil tanpa menghapus data lama).
 - [x] Pencarian/filter/sort bekerja dan dapat direset.
 - [x] Detail menampilkan 8 skor kriteria.
 - [x] Favorit dan bandingkan berfungsi dari kartu/detail.
@@ -271,29 +291,45 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 
 **Tujuan:** menyajikan rekomendasi terbaik dan transparansi perhitungan.
 
-**Route:** `/app/hasil/:id`, `/app/riwayat/:id`
+**Route:** `/app/hasil/:id`, `/app/riwayat/:id`, `/app/hasil/:id/detail`, `/app/riwayat/:id/detail`
 
 **API:** `GET /api/consultations/:id` (memakai snapshot)
 
-**Fitur:**
+**Fitur halaman hasil:**
 
 - Kartu pemenang #1: foto, nama, nilai preferensi, alasan utama, harga, CTA detail/favorit.
 - Panel ringkasan preferensi konsultasi.
 - Peringkat lengkap dengan bar skor, peringkat, harga, badge hewan.
 - Tanaman yang disaring beserta alasan (hewan/anggaran).
-- 4 tab perhitungan:
-  1. **Matriks Keputusan (X)** — skor gabungan.
-  2. **Normalisasi (R)** — nilai / maksimum kolom.
+- 4 tab ringkas perhitungan:
+  1. **Matriks Keputusan (X)** — skor gabungan (50% skor admin + 50% kecocokan).
+  2. **Normalisasi (R)** — benefit `x / max(kolom)`, cost `min(kolom) / x`.
   3. **Terbobot (Y)** — normalisasi × bobot.
   4. **Jarak & Preferensi** — D+, D−, Ci, rank.
+- Tautan **Lihat Detail Perhitungan TOPSIS** menuju halaman detail 7 tahap.
 - Daftar bobot kriteria yang dipakai.
-- Aksi cetak dan unduh? (cetak via print browser; ekspor CSV ada di analitik admin).
+- Aksi cetak (print browser).
 - State tidak ditemukan (404) dan akses ditolak (403).
+
+**Fitur halaman detail 7 tahap:**
+
+1. **Matriks keputusan (X)** — alternatif, kode/nama/bobot/atribut kriteria, total bobot, pengecualian, skor dasar, skor kecocokan, dan komponen 50% + 50% per sel.
+2. **Normalisasi (R)** — nilai pembagi (maks/min kolom), substitusi `x / max` atau `min / x` per sel, dan penjelasan eksplisit bahwa normalisasi vektor tidak dipakai.
+3. **Matriks terbobot (Y)** — bobot persen → desimal, substitusi perkalian, dan hasil per sel.
+4. **Solusi ideal A+ dan A−** — nilai max/min tiap kolom Y beserta tanaman sumbernya.
+5. **Jarak D+ dan D−** — selisih, kuadrat, jumlah kuadrat, akar, serta rincian per kriteria.
+6. **Nilai preferensi Ci** — pembilang, penyebut, dan substitusi lengkap 4 desimal.
+7. **Peringkat & tie-break** — urutan akhir, alasan tiap posisi, aturan harga lebih rendah bila Ci sama, dan rekomendasi teratas disorot.
+- Kriteria dan alternatif ditampilkan di dalam Tahap 1, bukan sebagai tahap terpisah.
+- Setiap tahap memakai accordion yang dapat dibuka/tutup, tabel responsif (scroll horizontal di mobile), rumus, dan penjelasan Bahasa Indonesia.
+- Peringatan bila snapshot lama tidak memiliki rincian jarak; rincian dihitung dari angka snapshot tanpa mengubah hasil.
 
 **Aturan:**
 
 - Hanya pemilik konsultasi (atau admin melalui data lain) yang boleh membaca detail.
-- Hasil dibaca dari `calculation` snapshot, bukan dihitung ulang.
+- Hasil dibaca dari `calculation` snapshot, bukan dihitung ulang dari data master.
+- Rumus, pembulatan (4 desimal), dan urutan tie-break harus sama dengan `backend/src/utils/topsis.js`; tidak boleh ada angka atau formula yang dikarang.
+- Bila snapshot tidak lengkap, gunakan fallback aman dan tampilkan keterangan; JANGAN mengubah nilai preferensi yang tersimpan.
 
 **Acceptance:**
 
@@ -302,6 +338,10 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - [x] Empat tab terbuka dan berisi data.
 - [x] Daftar pengecualian tampil jika ada.
 - [x] Pengguna lain mendapat 403.
+- [x] Detail 7 tahap dapat dibuka dari hasil dan riwayat (tombol “Lihat Detail Perhitungan TOPSIS” dan aksi “Hitung” di riwayat).
+- [x] Angka detail cocok dengan mesin TOPSIS (36/36 uji perhitungan).
+- [x] Accordion, tabel mobile, rumus, dan rekomendasi teratas tampil tanpa overflow.
+- [x] Snapshot lama tanpa rincian jarak tetap dapat menampilkan detail dengan fallback yang aman.
 
 ---
 
@@ -426,4 +466,4 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - [x] Semua form memvalidasi di klien dan server.
 - [x] Format Rupiah/tanggal konsisten.
 - [x] Navigasi admin dan pelanggan terpisah.
-- [x] Build produksi berjalan dan UI test 23/23 lulus.
+- [x] Build produksi berjalan dan UI test 26/26 lulus.

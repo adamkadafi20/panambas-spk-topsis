@@ -95,9 +95,14 @@ router.post('/', asyncHandler(async (req, res) => {
   try {
     await connection.beginTransaction();
     const snapshot = {
+      method: 'TOPSIS',
       criteria: result.criteria,
       idealPositive: result.idealPositive,
       idealNegative: result.idealNegative,
+      denominators: result.denominators,
+      normalization: result.normalization,
+      decisionScore: result.decisionScore,
+      tieBreak: result.tieBreak,
       totalWeight: result.totalWeight,
       excluded: result.excluded,
       rows: result.rows.map((row) => ({
@@ -109,6 +114,7 @@ router.post('/', asyncHandler(async (req, res) => {
         values: row.values,
         normalized: row.normalized,
         weighted: row.weighted,
+        distance: row.distance,
         dPlus: row.dPlus,
         dMinus: row.dMinus,
         preference: row.preference,

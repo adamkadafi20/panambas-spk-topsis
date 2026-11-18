@@ -89,6 +89,7 @@ export default function Result() {
   const criteria = calculation?.criteria || [];
   const excluded = calculation?.excluded || [];
   const topRow = calcById[top?.plantId];
+  const detailPath = isHistory ? `/app/riwayat/${id}/detail` : `/app/hasil/${id}/detail`;
 
   const preferences = [
     { icon: Sun, label: 'Cahaya', value: LIGHT_LABELS[consultation.preferences.light] },
@@ -116,6 +117,9 @@ export default function Result() {
               <button type="button" className="btn-secondary" onClick={() => window.print()}>
                 <Printer className="h-4 w-4" /> Cetak
               </button>
+              <Link to={detailPath} className="btn-secondary">
+                <Calculator className="h-4 w-4" /> Lihat Detail Perhitungan TOPSIS
+              </Link>
               <Link to="/app/konsultasi" className="btn-primary">
                 <WandSparkles className="h-4 w-4" /> Konsultasi lagi
               </Link>
@@ -283,9 +287,14 @@ export default function Result() {
               <p className="text-[11px] text-slate-500">Total bobot {calculation?.totalWeight ?? 100}% · snapshot saat konsultasi</p>
             </div>
           </div>
-          <button type="button" onClick={() => window.print()} className="btn-ghost btn-sm no-print">
-            <Download className="h-3.5 w-3.5" /> Cetak laporan
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link to={detailPath} className="btn-secondary btn-sm no-print">
+              <Calculator className="h-3.5 w-3.5" /> Lihat Detail Perhitungan TOPSIS
+            </Link>
+            <button type="button" onClick={() => window.print()} className="btn-ghost btn-sm no-print">
+              <Download className="h-3.5 w-3.5" /> Cetak laporan
+            </button>
+          </div>
         </div>
 
         <div className="flex gap-1 overflow-x-auto border-b border-slate-100 px-3 pt-3 sm:px-5">

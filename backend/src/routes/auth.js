@@ -3,14 +3,15 @@ import bcrypt from 'bcryptjs';
 import { query } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
+import { publicUser } from '../utils/publicUser.js';
 
 const router = Router();
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Hash dummy agar waktu respons login relatif sama saat email tidak ditemukan.
 const DUMMY_HASH = bcrypt.hashSync('panambas-invalid-placeholder', 10);
 
-function passwordPolicyError(password) {
+export function passwordPolicyError(password) {
   const value = String(password || '');
   if (value.length < 8) return 'Password minimal 8 karakter.';
   if (value.length > 72) return 'Password maksimal 72 karakter.';
@@ -70,7 +71,7 @@ router.post('/register', asyncHandler(async (req, res) => {
 
   res.status(201).json({
     message: 'Registrasi berhasil. Silakan masuk menggunakan akun baru Anda.',
-    user: { id: result.insertId, name, email, role: 'customer' },
+    user: { id: result.insertId, name, email, role: 'customer', phone: null, address: null, avatar: null },
   });
 }));
 
@@ -85,49 +86,93 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!user || !passwordMatches) {
     return res.status(401).json({ message: 'Email atau password salah.' });
   }
-  const safeUser = {
-    id: user.id, name: user.name, email: user.email, role: user.role,
-    phone: user.phone, address: user.address, createdAt: user.created_at,
-  };
   await query('INSERT INTO activity_logs (user_id, type, message) VALUES (?, ?, ?)', [
     user.id, 'auth', `${user.name} masuk ke aplikasi`,
   ]);
-  res.json({ token: signToken(user), user: safeUser });
+  res.json({ token: signToken(user), user: publicUser(user) });
 }));
 
 router.get('/me', requireAuth, (req, res) => {
-  const user = req.user;
-  res.json({
-    user: {
-      id: user.id, name: user.name, email: user.email, role: user.role,
-      phone: user.phone, address: user.address, createdAt: user.created_at,
-    },
-  });
+  res.json({ user: publicUser(req.user) });
 });
 
 router.put('/profile', requireAuth, asyncHandler(async (req, res) => {
-  const { name, phone, address, password } = req.body || {};
-  if (!name || String(name).trim().length < 2) {
-    return res.status(400).json({ message: 'Nama minimal 2 karakter.' });
+  const body = req.body || {};
+  const name = String(body.name || '').trim();
+  const phone = body.phone === undefined || body.phone === null ? '' : String(body.phone).trim();
+  const address = body.address === undefined || body.address === null ? '' : String(body.address).trim();
+  const password = body.password === undefined || body.password === null ? '' : String(body.password);
+  const confirmPassword = body.confirmPassword === undefined || body.confirmPassword === null
+    ? ''
+    : String(body.confirmPassword);
+  const currentPassword = body.currentPassword === undefined || body.currentPassword === null
+    ? ''
+    : String(body.currentPassword);
+
+  if (name.length < 2) return res.status(400).json({ message: 'Nama minimal 2 karakter.' });
+  if (name.length > 100) return res.status(400).json({ message: 'Nama maksimal 100 karakter.' });
+  if (phone && !/^[0-9+\-\s()]{8,20}$/.test(phone)) {
+    return res.status(400).json({ message: 'Nomor telepon tidak valid.' });
   }
+  if (address.length > 255) return res.status(400).json({ message: 'Alamat maksimal 255 karakter.' });
+
+  let newToken = null;
+
   if (password) {
-    const passwordError = passwordPolicyError(password);
-    if (passwordError) {
-      return res.status(400).json({ message: passwordError });
+    if (!currentPassword) {
+      return res.status(400).json({ message: 'Password sebelumnya wajib diisi untuk mengubah password.' });
     }
+    const passwordError = passwordPolicyError(password);
+    if (passwordError) return res.status(400).json({ message: passwordError });
+    if (!confirmPassword) {
+      return res.status(400).json({ message: 'Konfirmasi password baru wajib diisi.' });
+    }
+    if (password !== confirmPassword) {
+      return res.status(400).json({ message: 'Konfirmasi password baru tidak sama.' });
+    }
+
+    const rows = await query('SELECT password, token_version FROM users WHERE id = ? LIMIT 1', [req.user.id]);
+    if (!rows.length) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
+
+    const matches = await bcrypt.compare(currentPassword, rows[0].password);
+    if (!matches) {
+      return res.status(400).json({ message: 'Password sebelumnya salah. Password tidak diubah.' });
+    }
+    const sameAsOld = await bcrypt.compare(password, rows[0].password);
+    if (sameAsOld) {
+      return res.status(400).json({ message: 'Password baru harus berbeda dari password sebelumnya.' });
+    }
+
     const hash = await bcrypt.hash(password, 10);
-    await query('UPDATE users SET name = ?, phone = ?, address = ?, password = ? WHERE id = ?', [
-      String(name).trim(), phone || null, address || null, hash, req.user.id,
+    await query(
+      `UPDATE users SET name = ?, phone = ?, address = ?, password = ?,
+       token_version = token_version + 1 WHERE id = ?`,
+      [name, phone || null, address || null, hash, req.user.id]
+    );
+    const updatedRows = await query('SELECT token_version FROM users WHERE id = ? LIMIT 1', [req.user.id]);
+    newToken = signToken({ id: req.user.id, role: req.user.role, token_version: updatedRows[0].token_version });
+    await query('INSERT INTO activity_logs (user_id, type, message) VALUES (?, ?, ?)', [
+      req.user.id, 'profile', `${name} mengubah password akun`,
     ]);
   } else {
     await query('UPDATE users SET name = ?, phone = ?, address = ? WHERE id = ?', [
-      String(name).trim(), phone || null, address || null, req.user.id,
+      name, phone || null, address || null, req.user.id,
+    ]);
+    await query('INSERT INTO activity_logs (user_id, type, message) VALUES (?, ?, ?)', [
+      req.user.id, 'profile', `${name} memperbarui profil`,
     ]);
   }
-  await query('INSERT INTO activity_logs (user_id, type, message) VALUES (?, ?, ?)', [
-    req.user.id, 'profile', `${name} memperbarui profil`,
-  ]);
-  res.json({ message: 'Profil berhasil diperbarui.' });
+
+  const updated = await query(
+    'SELECT id, name, email, role, phone, address, avatar, created_at FROM users WHERE id = ? LIMIT 1',
+    [req.user.id]
+  );
+
+  res.json({
+    message: password ? 'Password berhasil diubah.' : 'Profil berhasil diperbarui.',
+    user: publicUser(updated[0]),
+    ...(newToken ? { token: newToken } : {}),
+  });
 }));
 
 export default router;

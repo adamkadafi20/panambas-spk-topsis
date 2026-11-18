@@ -57,9 +57,34 @@ export function AuthProvider({ children }) {
     localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
   }, []);
 
+  // Dipakai setelah reset password (auto-login) atau saat backend menerbitkan
+  // token baru karena password diubah.
+  const applySession = useCallback(({ token, user: nextUser }) => {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    setUser(nextUser);
+    localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const data = await api.get('/auth/me');
+    setUser(data.user);
+    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+    return data.user;
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, updateUser, isAdmin: user?.role === 'admin' }),
-    [user, loading, login, register, logout, updateUser]
+    () => ({
+      user,
+      loading,
+      login,
+      register,
+      logout,
+      updateUser,
+      applySession,
+      refreshUser,
+      isAdmin: user?.role === 'admin',
+    }),
+    [user, loading, login, register, logout, updateUser, applySession, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

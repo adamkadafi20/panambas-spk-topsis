@@ -200,6 +200,27 @@ Test-Case 'Consultation detail stores traceable calculation snapshot' {
   if (-not $detail.Data.calculation) { throw 'calculation snapshot missing' }
   if (-not $detail.Data.calculation.idealPositive) { throw 'ideal positive missing' }
   if (-not $detail.Data.recommendations.Count) { throw 'recommendations missing' }
+  $calc = $detail.Data.calculation
+  if (-not $calc.denominators) { throw 'denominators missing' }
+  if (-not $calc.normalization) { throw 'normalization method missing' }
+  if (-not $calc.rows[0].distance.dPlusTerms) { throw 'distance detail missing' }
+  $criterion = $calc.criteria[0]
+  $row = $calc.rows[0]
+  $y = [double]$row.weighted.($criterion.code)
+  $aPlus = [double]$calc.idealPositive.($criterion.code)
+  $expectedSquared = [math]::Round([math]::Pow($y - $aPlus, 2), 6)
+  $storedSquared = [double]$row.distance.dPlusTerms.($criterion.code).squared
+  if ([math]::Abs($storedSquared - $expectedSquared) -gt 0.000001) {
+    throw "stored distance term mismatch: $storedSquared vs $expectedSquared"
+  }
+  $sum = 0.0
+  foreach ($code in $calc.idealPositive.PSObject.Properties.Name) {
+    $sum += [double]$row.distance.dPlusTerms.($code).squared
+  }
+  $dPlus = [math]::Round([math]::Sqrt($sum), 4)
+  if ([math]::Abs([double]$row.dPlus - $dPlus) -gt 0.0001) {
+    throw "D+ mismatch: $($row.dPlus) vs $dPlus"
+  }
 }
 
 Test-Case 'Other customer cannot read someone else consultation (403)' {

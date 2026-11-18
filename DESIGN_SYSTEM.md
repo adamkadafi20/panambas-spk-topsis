@@ -121,7 +121,7 @@ Lebar konten:
 - Dua kolom di `lg`: panel kiri gelap (`ink-950`) dengan grid titik, glow hijau, hero copy, dan 3 statistik; panel kanan putih berisi form.
 - Di mobile: panel kiri disembunyikan, logo tampil di atas form.
 - Satu form login universal tanpa pilihan role, kartu akun demo, atau kredensial pengujian; kolom email/password kosong saat halaman dibuka.
-- Di bawah form tersedia ajakan mendaftar dengan tombol **Daftar sebagai Pelanggan** menuju `/register`.
+- Di bawah form tersedia tautan **Lupa password?** menuju `/lupa-password` dan ajakan mendaftar dengan tombol **Daftar sebagai Pelanggan** menuju `/register`.
 
 ### 6.2 Registrasi pelanggan
 
@@ -129,7 +129,16 @@ Lebar konten:
 - Form berisi nama lengkap, email, password, konfirmasi password, tombol tampil/sembunyikan password, dan tombol kembali ke login.
 - Lebar form `max-w-[420px]`, satu kolom, responsif 360px tanpa overflow horizontal.
 
-### 6.3 Dashboard pelanggan & admin
+### 6.3 Lupa password (3 langkah)
+
+- Memakai `AuthLayout` yang sama; stepper horizontal ringkas: **Email → Kode OTP → Password baru**.
+- Langkah 1: input email + tombol kirim kode; pesan sukses selalu generik.
+- Langkah 2: input OTP 6 digit (`inputMode="numeric"`, `maxLength=6`, satu field atau six-box), hitung mundur kedaluwarsa, tombol kirim ulang dengan cooldown 60 detik, tautan ubah email.
+- Langkah 3: password baru + konfirmasi dengan toggle lihat password, indikator kekuatan, dan tombol simpan.
+- Sukses: banner hijau + sesi baru + redirect beranda role. Gagal: pesan tekstual di atas form, input OTP tetap fokus.
+- Tidak pernah menampilkan OTP, tautan reset mentah, atau status keberadaan email.
+
+### 6.4 Dashboard pelanggan & admin
 
 - **Sidebar** gelap `ink-950` berisi logo, label area, menu, kartu CTA konsultasi (pelanggan), serta kartu pengguna + logout.
 - **Topbar** putih sticky berisi judul area, status sistem, toggle notifikasi/profil, dan tombol menu mobile.
@@ -137,7 +146,7 @@ Lebar konten:
 - Menu aktif: latar `leaf-500/10`, teks `leaf-300`, indikator batang kiri.
 - Mobile: sidebar menjadi drawer dengan overlay; tombol menu `aria-label` tersedia.
 
-### 6.4 Grid umum
+### 6.5 Grid umum
 
 - Statistik: `grid gap-4 sm:grid-cols-2 xl:grid-cols-4`.
 - Konten utama + panel samping: `grid gap-5 xl:grid-cols-[1.45fr_0.55fr]`.
@@ -181,12 +190,28 @@ Aturan: selalu ada ikon Lucide untuk aksi utama; tombol disabled memakai `disabl
 - Pilihan berbentuk kartu (OptionGrid) untuk cahaya, kelembapan, area, penyiraman, pengalaman, dan toggle untuk pemilik hewan.
 - Slider/stepper untuk suhu; preset chip untuk anggaran.
 
+**Avatar pengguna:**
+
+- Avatar bulat 64–96px di kartu profil dan 28–36px di topbar/sidebar.
+- Placeholder default: inisial nama di atas `leaf-100` dengan teks `leaf-800`, atau ikon `UserRound`.
+- Unggah: tombol **Ganti foto** + pratinjau lokal sebelum disimpan; batas 2 MB, JPEG/PNG/WebP; pesan error spesifik di bawah kontrol.
+- Hapus: tombol **Hapus foto** dengan konfirmasi ringan; setelah sukses avatar kembali ke placeholder.
+- State: memilih file → pratinjau, mengunggah (`Loader2`), berhasil (toast + avatar baru langsung), gagal (pesan + avatar lama dipertahankan).
+
+**Password:**
+
+- Grup **Ubah Password** terpisah dari data profil, dengan field Password Sebelumnya, Password Baru, dan Konfirmasi Password Baru.
+- Semua field password memakai tombol tampil/sembunyikan dan `autoComplete` yang sesuai (`current-password`, `new-password`).
+- Indikator kekuatan ringan (panjang + huruf + angka) bersifat membantu, bukan pengganti validasi server.
+- Pesan sukses/gagal tampil di dalam kartu; ketiga field dikosongkan setelah submit.
+
 ### 7.5 Tabel
 
 - `.table-modern`: header uppercase 11px di `slate-50`, baris hover `leaf-50/40`, border horizontal tipis.
 - Tabel lebar dibungkus `overflow-x-auto`.
 - Kolom angka rata kanan; kolom aksi sticky/rapat di kanan.
 - Matriks admin memakai input angka 1–5 inline dengan highlight skor.
+- Tabel detail TOPSIS memakai header kolom kriteria yang dapat di-scroll horizontal; sel angka `tabular-nums`, kolom nama tanaman sticky di kiri bila memungkinkan.
 
 ### 7.6 Modal
 
@@ -219,13 +244,22 @@ Aturan: selalu ada ikon Lucide untuk aksi utama; tombol disabled memakai `disabl
 - Tooltip putih, border slate, angka `id-ID`.
 - Semua grafik dibungkus `ResponsiveContainer`.
 
+### 7.10 Accordion detail TOPSIS
+
+- 7 kartu tahap berurutan; header memuat nomor, judul, ringkasan satu baris, dan ikon chevron.
+- Tahap pertama terbuka secara default; tahap lain dapat dibuka/tutup independen.
+- Header memakai `button` dengan `aria-expanded` dan `aria-controls`; konten memiliki `role="region"`.
+- Di dalam: rumus dalam blok monospace/`bg-slate-50`, tabel responsif, dan paragraf penjelasan Bahasa Indonesia.
+- Peringatan snapshot lama memakai panel `amber` ringan, bukan error merah.
+- Kartu rekomendasi teratas disorot `ring-2 ring-leaf-500` + badge “Rekomendasi Teratas”.
+
 ---
 
 ## 8. Ikonografi
 
 - Library: **Lucide React**, stroke 2px, ukuran 14–20px di UI, 24–28px di empty state.
 - Ikon selalu berpasangan dengan teks kecuali tombol ikon murni; tombol ikon wajib `aria-label` + `title`.
-- Pemetaan: `Leaf` tanaman, `Sparkles`/`WandSparkles` TOPSIS, `Sun` cahaya, `Thermometer` suhu, `Droplets` air, `Wind` kelembapan, `Ruler` ukuran, `Wallet`/`TrendingUp` anggaran, `PawPrint` hewan, `Heart` favorit, `Scale`/`GitCompare` perbandingan, `ShieldCheck` admin, `History` riwayat, `BarChart3` analitik.
+- Pemetaan: `Leaf` tanaman, `Sparkles`/`WandSparkles` TOPSIS, `Sun` cahaya, `Thermometer` suhu, `Droplets` air, `Wind` kelembapan, `Ruler` ukuran, `Wallet`/`TrendingUp` anggaran, `PawPrint` hewan, `Heart` favorit, `Scale`/`GitCompare` perbandingan, `ShieldCheck` admin, `History` riwayat, `BarChart3` analitik, `Camera`/`ImagePlus` avatar, `UserRound` placeholder profil, `KeyRound`/`Lock` password, `Mail` OTP, `ChevronDown` accordion.
 
 ---
 
@@ -278,7 +312,9 @@ Checklist responsif:
 - Rupiah: `Rp185.000` (tanpa spasi setelah Rp pada kartu; `Intl.NumberFormat('id-ID')`).
 - Persen bobot: satu desimal bila perlu (`15%`, `12,5%`).
 - Skor preferensi: 4 desimal (`0,7444`).
+- Angka detail TOPSIS: normalisasi/terbobot 4 desimal; kuadrat jarak maksimal 6 desimal; tampilkan `tabular-nums` dan konsisten dengan backend.
 - Tanggal: `3 Nov 2026` / `3 November 2026`.
+- Kode OTP: 6 digit, spasi antar digit opsional, tidak pernah disalin otomatis dari API.
 - Label enum Bahasa Indonesia: cahaya rendah/sedang/terang tidak langsung/matahari langsung; penyiraman jarang/mingguan/sering/harian.
 - Nada error: menjelaskan masalah + solusi, contoh “Total bobot 95%. Lengkapi 5% lagi.”
 

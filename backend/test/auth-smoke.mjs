@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import mysql from 'mysql2/promise';
+import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -39,6 +40,35 @@ async function call(method, pathName, { token, body } = {}) {
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
   return { status: response.status, data };
+}
+
+async function uploadAvatar(token, blob, filename = 'avatar.jpg') {
+  const form = new FormData();
+  form.append('image', blob, filename);
+  const response = await fetch(`${BASE}/uploads/avatar`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const text = await response.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+  return { status: response.status, data };
+}
+
+function latestOtpFor(email) {
+  const file = path.resolve(process.cwd(), 'logs', 'mail-dev.log');
+  if (!fs.existsSync(file)) return null;
+  const lines = fs.readFileSync(file, 'utf8').trim().split(/\r?\n/).filter(Boolean);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    try {
+      const entry = JSON.parse(lines[index]);
+      if (entry.to === email && /^\d{6}$/.test(String(entry.code || ''))) return entry.code;
+    } catch {
+      // baris rusak diabaikan
+    }
+  }
+  return null;
 }
 
 async function cleanupTestUser() {
@@ -143,6 +173,140 @@ async function run() {
   const adminAnalytics = await call('GET', '/analytics/summary', { token: adminToken });
   check('admin can read matrix 200', adminMatrix.status === 200);
   check('admin can read analytics 200', adminAnalytics.status === 200);
+
+  // ---- Perubahan password wajib memverifikasi password sebelumnya ----
+  const newPassword = 'Panambas2027';
+  const resetPasswordValue = 'Panambas2028';
+  const profileBase = { name: testName, phone: '081234567890', address: 'Ruang uji otomatis' };
+
+  const missingCurrent = await call('PUT', '/auth/profile', {
+    token: customerToken,
+    body: { ...profileBase, password: newPassword, confirmPassword: newPassword },
+  });
+  check(
+    'profile change without current password 400',
+    missingCurrent.status === 400 && /sebelumnya/i.test(missingCurrent.data.message || ''),
+    JSON.stringify(missingCurrent.data)
+  );
+
+  const wrongCurrent = await call('PUT', '/auth/profile', {
+    token: customerToken,
+    body: { ...profileBase, password: newPassword, confirmPassword: newPassword, currentPassword: 'Salah12345' },
+  });
+  check('profile change with wrong current password 400', wrongCurrent.status === 400, JSON.stringify(wrongCurrent.data));
+
+  const changed = await call('PUT', '/auth/profile', {
+    token: customerToken,
+    body: { ...profileBase, password: newPassword, confirmPassword: newPassword, currentPassword: testPassword },
+  });
+  check('profile change with correct current password 200', changed.status === 200, JSON.stringify(changed.data));
+  check('password change returns fresh token', Boolean(changed.data.token));
+  check('password change response has no password field', !('password' in (changed.data.user || {})));
+
+  const oldSession = await call('GET', '/auth/me', { token: customerToken });
+  const freshSession = await call('GET', '/auth/me', { token: changed.data.token });
+  check('old session invalid after password change 401', oldSession.status === 401);
+  check('fresh session valid after password change 200', freshSession.status === 200);
+
+  const oldLoginAfterChange = await call('POST', '/auth/login', { body: { email: testEmail, password: testPassword } });
+  const newLoginAfterChange = await call('POST', '/auth/login', { body: { email: testEmail, password: newPassword } });
+  check('old password rejected after change 401', oldLoginAfterChange.status === 401);
+  check('new password accepted after change 200', newLoginAfterChange.status === 200);
+
+  // ---- OTP lupa password (mode dev-log lokal, bukan SMTP) ----
+  const unknownOtp = await call('POST', '/auth/forgot-password', { body: { email: `nobody.${stamp}@panambas.test` } });
+  const knownOtp = await call('POST', '/auth/forgot-password', { body: { email: testEmail } });
+  check('forgot password unknown email 200 generic', unknownOtp.status === 200);
+  check('forgot password known email 200 generic', knownOtp.status === 200);
+  check('forgot password does not disclose account existence', unknownOtp.data.message === knownOtp.data.message);
+  check('forgot password response has no OTP', !('otp' in knownOtp.data) && !('code' in knownOtp.data));
+
+  const otpCode = latestOtpFor(testEmail);
+  check('dev mail log contains 6-digit OTP', /^\d{6}$/.test(String(otpCode || '')), String(otpCode || 'missing'));
+
+  const wrongOtpCode = otpCode === '000000' ? '111111' : '000000';
+  const wrongOtp = await call('POST', '/auth/verify-otp', { body: { email: testEmail, otp: wrongOtpCode } });
+  check('wrong OTP rejected 400', wrongOtp.status === 400);
+
+  // OTP kedaluwarsa: buat arsip uji dengan expires_at di masa lalu. Baris ini
+  // akan ditandai consumed saat diverifikasi, sehingga OTP asli tetap usable.
+  const otpPool = mysql.createPool({
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT || 3306),
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME || 'panambas_spk',
+  });
+  try {
+    const [userRows] = await otpPool.query('SELECT id FROM users WHERE email = ? LIMIT 1', [testEmail]);
+    const expiredCode = '999999';
+    await otpPool.query(
+      `INSERT INTO password_reset_otps
+       (user_id, email, otp_hash, expires_at, max_attempts, created_at)
+       VALUES (?, ?, ?, (NOW() - INTERVAL 1 MINUTE), ?, NOW())`,
+      [userRows[0].id, testEmail, await bcrypt.hash(expiredCode, 10), 5]
+    );
+    const expiredOtp = await call('POST', '/auth/verify-otp', { body: { email: testEmail, otp: expiredCode } });
+    check('expired OTP rejected 400', expiredOtp.status === 400, JSON.stringify(expiredOtp.data));
+  } finally {
+    await otpPool.end();
+  }
+
+  const verified = await call('POST', '/auth/verify-otp', { body: { email: testEmail, otp: otpCode } });
+  check('correct OTP returns single-use reset token', verified.status === 200 && /^[a-f0-9]{64}$/i.test(verified.data.resetToken || ''), JSON.stringify(verified.data));
+
+  const otpReuse = await call('POST', '/auth/verify-otp', { body: { email: testEmail, otp: otpCode } });
+  check('OTP cannot be reused 400', otpReuse.status === 400);
+
+  const weakReset = await call('POST', '/auth/reset-password', {
+    body: { resetToken: verified.data.resetToken, password: 'abc', confirmPassword: 'abc' },
+  });
+  check('reset password enforces policy 400', weakReset.status === 400);
+
+  const reset = await call('POST', '/auth/reset-password', {
+    body: { resetToken: verified.data.resetToken, password: resetPasswordValue, confirmPassword: resetPasswordValue },
+  });
+  check('reset password with valid token 200', reset.status === 200 && Boolean(reset.data.token), JSON.stringify(reset.data));
+
+  const resetReuse = await call('POST', '/auth/reset-password', {
+    body: { resetToken: verified.data.resetToken, password: 'Panambas2029', confirmPassword: 'Panambas2029' },
+  });
+  check('reset token cannot be reused 400', resetReuse.status === 400);
+
+  const sessionBeforeReset = await call('GET', '/auth/me', { token: newLoginAfterChange.data.token });
+  const sessionAfterReset = await call('GET', '/auth/me', { token: reset.data.token });
+  check('session before reset invalidated 401', sessionBeforeReset.status === 401);
+  check('reset returns usable fresh session 200', sessionAfterReset.status === 200);
+
+  const loginAfterReset = await call('POST', '/auth/login', { body: { email: testEmail, password: resetPasswordValue } });
+  check('login with reset password 200', loginAfterReset.status === 200);
+  const activeToken = loginAfterReset.data.token;
+
+  // ---- Avatar: unggah, validasi, ganti, hapus ----
+  const imageBuffer = fs.readFileSync(path.resolve(process.cwd(), '..', 'frontend', 'public', 'plants', 'monstera.jpg'));
+  const avatarUpload = await uploadAvatar(activeToken, new Blob([imageBuffer], { type: 'image/jpeg' }));
+  check('avatar upload JPEG 201', avatarUpload.status === 201 && /^\/uploads\/avatar-/.test(avatarUpload.data.avatar || ''), JSON.stringify(avatarUpload.data));
+
+  const meWithAvatar = await call('GET', '/auth/me', { token: activeToken });
+  check('avatar visible in /auth/me', meWithAvatar.data.user?.avatar === avatarUpload.data.avatar);
+
+  const invalidSignature = await uploadAvatar(
+    activeToken,
+    new Blob([Buffer.from('bukan gambar')], { type: 'image/jpeg' })
+  );
+  check('avatar rejects spoofed MIME/signature 400', invalidSignature.status === 400, JSON.stringify(invalidSignature.data));
+
+  const invalidMime = await uploadAvatar(activeToken, new Blob([imageBuffer], { type: 'text/plain' }), 'avatar.txt');
+  check('avatar rejects non-image MIME 400', invalidMime.status === 400);
+
+  const oversized = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(2 * 1024 * 1024)]);
+  const oversizedUpload = await uploadAvatar(activeToken, new Blob([oversized], { type: 'image/jpeg' }));
+  check('avatar rejects file above 2 MB 400', oversizedUpload.status === 400, JSON.stringify(oversizedUpload.data));
+
+  const avatarDelete = await call('DELETE', '/uploads/avatar', { token: activeToken });
+  const meWithoutAvatar = await call('GET', '/auth/me', { token: activeToken });
+  check('avatar delete 200 and null', avatarDelete.status === 200 && avatarDelete.data.avatar === null);
+  check('avatar removed from /auth/me', meWithoutAvatar.data.user?.avatar === null);
 
   const tampered = await call('GET', '/matrix', { token: `${customerToken}x` });
   check('tampered token 401', tampered.status === 401);

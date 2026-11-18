@@ -214,6 +214,47 @@ async function gotoAndExpect(page, path, texts) {
       return 'redirect /app';
     });
 
+    await check('Halaman lupa password menampilkan langkah OTP', async () => {
+      await page.goto(`${BASE}/lupa-password`, { waitUntil: 'networkidle0' });
+      await page.waitForSelector('#reset-email');
+      const text = (await bodyText(page)).toLowerCase();
+      for (const expected of ['lupa password?', 'kirim kode otp', 'email akun', 'kode otp 6 digit']) {
+        if (!text.includes(expected)) throw new Error(`teks "${expected}" tidak ditemukan`);
+      }
+      const registerLinks = await page.$$eval('a[href="/login"]', (links) => links.length);
+      if (!registerLinks) throw new Error('tautan kembali ke login tidak ada');
+      return '3 langkah, tanpa OTP di UI';
+    });
+
+    await check('Profil menampilkan password sebelumnya dan avatar', async () => {
+      await page.goto(`${BASE}/app/profil`, { waitUntil: 'networkidle0' });
+      await page.waitForFunction(
+        () => document.body.innerText.toLowerCase().includes('password sebelumnya'),
+        { timeout: 15000 }
+      );
+      const text = (await bodyText(page)).toLowerCase();
+      if (!text.includes('foto profil')) throw new Error('panel foto profil tidak ada');
+      const avatarInput = await page.$('input[type="file"]');
+      if (!avatarInput) throw new Error('input unggah foto tidak ada');
+      const accept = await page.$eval('input[type="file"]', (el) => el.getAttribute('accept') || '');
+      if (!accept.includes('image/jpeg') || !accept.includes('image/png') || !accept.includes('image/webp')) {
+        throw new Error('accept foto tidak sesuai');
+      }
+      await page.type('input[placeholder="Kosongkan jika tidak diubah"]', 'Panambas2027');
+      const confirm = await page.$('input[placeholder="Ulangi password baru"]');
+      if (confirm) await confirm.type('Panambas2027');
+      await page.evaluate(() => {
+        const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Simpan perubahan'));
+        if (!btn) throw new Error('tombol simpan tidak ada');
+        btn.click();
+      });
+      await page.waitForFunction(
+        () => document.body.innerText.toLowerCase().includes('password sebelumnya wajib diisi.'),
+        { timeout: 8000 }
+      );
+      return 'validasi password sebelumnya tampil di klien';
+    });
+
     await gotoAndExpect(page, '/app/katalog', ['Monstera Deliciosa', 'Katalog']);
     ok('Halaman katalog pelanggan');
     await gotoAndExpect(page, '/app/konsultasi', ['Konsultasi Preferensi', 'Lanjutkan']);
@@ -231,7 +272,14 @@ async function gotoAndExpect(page, path, texts) {
       if (!consultationId) throw new Error('tidak ada konsultasi tersimpan');
       await page.goto(`${BASE}/app/hasil/${consultationId}`, { waitUntil: 'networkidle0' });
       await page.waitForFunction(() => document.body.innerText.includes('Peringkat lengkap'), { timeout: 20000 });
-      return `konsultasi #${consultationId}`;
+      await page.goto(`${BASE}/app/hasil/${consultationId}/detail`, { waitUntil: 'networkidle0' });
+      await page.waitForFunction(
+        () => document.body.innerText.includes('Detail Perhitungan Langkah demi Langkah'),
+        { timeout: 20000 }
+      );
+      const detailText = await bodyText(page);
+      if (!detailText.includes('Jarak D+ dan D−')) throw new Error('tahap jarak tidak tampil');
+      return `konsultasi #${consultationId} + detail TOPSIS`;
     });
 
     await check('Role guard pelanggan tidak bisa masuk /admin', async () => {

@@ -116,13 +116,14 @@ async function assertRoute(page, path, expectedTexts, label) {
 
     await assertRoute(page, '/app', ['Halo,', 'Rekomendasi terbaru', 'Tanaman pilihan Panambas'], 'Customer dashboard');
     await assertRoute(page, '/app/katalog', ['Monstera Deliciosa', 'Spider Plant', 'Katalog'], 'Customer katalog');
-    await assertRoute(page, '/app/katalog/monstera-deliciosa', ['Monstera Deliciosa', 'Skor matriks keputusan', 'Tersimpan'], 'Detail tanaman');
+    await assertRoute(page, '/app/katalog/monstera-deliciosa', ['Monstera Deliciosa', 'Skor awal matriks keputusan', 'Tersimpan'], 'Detail tanaman');
     await assertRoute(page, '/app/konsultasi', ['Konsultasi Preferensi', 'Intensitas cahaya', 'Lanjutkan'], 'Konsultasi step 1');
     await assertRoute(page, '/app/riwayat', ['Riwayat'], 'Riwayat konsultasi');
     await assertRoute(page, '/app/favorit', ['Favorit'], 'Favorit');
     await assertRoute(page, '/app/panduan', ['Panduan'], 'Panduan perawatan');
     await assertRoute(page, '/app/perbandingan', ['Perbandingan Tanaman', 'Pilih tanaman'], 'Perbandingan tanaman');
-    await assertRoute(page, '/app/profil', ['Profil'], 'Profil pelanggan');
+    await assertRoute(page, '/app/profil', ['Profil', 'Password sebelumnya', 'Foto profil'], 'Profil pelanggan');
+    await assertRoute(page, '/lupa-password', ['Lupa password?', 'Kirim kode OTP', 'Email akun'], 'Halaman lupa password');
 
     // Role guard: customer -> /admin should go back to /app
     try {
@@ -183,6 +184,56 @@ async function assertRoute(page, path, expectedTexts, label) {
         await new Promise((r) => setTimeout(r, 250));
       }
       ok('Tab transparansi perhitungan dapat dibuka', '4 tab');
+
+      const resultPath = await page.evaluate(() => window.location.pathname);
+      await page.goto(`${BASE}${resultPath}/detail`, { waitUntil: 'networkidle0' });
+      await page.waitForFunction(
+        () => document.body.innerText.includes('Detail Perhitungan Langkah demi Langkah'),
+        { timeout: 15000 }
+      );
+      const detailText = await page.evaluate(() => document.body.innerText);
+      for (const label of [
+        'Matriks keputusan (X)', 'Normalisasi (R)', 'Matriks terbobot (Y)',
+        'Solusi ideal A+ dan A−', 'Jarak D+ dan D−', 'Nilai preferensi (Ci)', 'Peringkat & tie-break',
+      ]) {
+        if (!detailText.includes(label)) throw new Error(`tahap "${label}" tidak tampil`);
+      }
+      if (!detailText.includes('bukan')) throw new Error('catatan normalisasi vektor tidak tampil');
+      if (!detailText.includes('50%')) throw new Error('penjelasan skor gabungan 50/50 tidak tampil');
+      await page.evaluate(() => {
+        const stage = [...document.querySelectorAll('details')].find((item) =>
+          item.querySelector('summary')?.innerText.includes('Normalisasi (R)')
+        );
+        if (stage) stage.open = true;
+      });
+      await new Promise((r) => setTimeout(r, 150));
+      const normalizationText = await page.evaluate(() => document.body.innerText);
+      if (!normalizationText.includes('Pembagi')) throw new Error('nilai pembagi normalisasi tidak tampil');
+      ok('Halaman detail TOPSIS menampilkan 7 tahap', resultPath + '/detail');
+
+      const detailOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      if (detailOverflow > 1) throw new Error(`horizontal overflow detail ${detailOverflow}px`);
+
+      // Snapshot lama (sebelum rincian jarak disimpan) tetap dapat ditampilkan.
+      const oldestId = await page.evaluate(async () => {
+        const token = localStorage.getItem('panambas_token');
+        const response = await fetch('/api/consultations', { headers: { Authorization: `Bearer ${token}` } });
+        const json = await response.json();
+        const list = json.consultations || [];
+        return list.length ? list[list.length - 1].id : null;
+      });
+      if (oldestId) {
+        await page.goto(`${BASE}/app/riwayat/${oldestId}/detail`, { waitUntil: 'networkidle0' });
+        await page.waitForFunction(
+          () => document.body.innerText.includes('Detail Perhitungan Langkah demi Langkah'),
+          { timeout: 15000 }
+        );
+        const legacyText = await page.evaluate(() => document.body.innerText);
+        if (!legacyText.includes('Nilai preferensi (Ci)')) throw new Error('snapshot lama gagal dirender');
+        ok('Snapshot lama tetap dapat dihitung ulang', `konsultasi #${oldestId}`);
+      }
     } catch (error) {
       fail('Wizard konsultasi sampai hasil TOPSIS', error);
     } finally {

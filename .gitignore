@@ -23,6 +23,10 @@ backend/uploads/*
 tools/screenshots/
 tools/ui-test/ui-test-result.json
 tools/ui-test/auth-test-result.json
+ui-test-result.json
+
+# Database backup (dapat berisi data pribadi)
+backups/
 
 # Editor / OS
 .vscode/
@@ -38,3 +42,13 @@ desktop.ini
 backend/.env
 frontend/.env
 panambas-source.zip
+
+# ngrok lokal (berisi authtoken)
+ngrok.yml
+ngrok.local.yml
+*.ngrok.yml
+.ngrok/
+
+# Vercel lokal
+.vercel/
+auth-test-result.json 
