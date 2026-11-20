@@ -145,6 +145,7 @@ Lebar konten:
 - **Konten** berlatar `surface`, kartu putih, dan `PageHeader`.
 - Menu aktif: latar `leaf-500/10`, teks `leaf-300`, indikator batang kiri.
 - Mobile: sidebar menjadi drawer dengan overlay; tombol menu `aria-label` tersedia.
+- **Footer pelanggan** (`CustomerFooter`) tampil sekali di bawah semua halaman `/app/*`, didorong ke bawah dengan `mt-auto` agar tidak menutupi konten pendek. Footer admin memakai baris teks sederhana yang lama dan tidak berubah.
 
 ### 6.5 Grid umum
 
@@ -252,6 +253,15 @@ Aturan: selalu ada ikon Lucide untuk aksi utama; tombol disabled memakai `disabl
 - Di dalam: rumus dalam blok monospace/`bg-slate-50`, tabel responsif, dan paragraf penjelasan Bahasa Indonesia.
 - Peringatan snapshot lama memakai panel `amber` ringan, bukan error merah.
 - Kartu rekomendasi teratas disorot `ring-2 ring-leaf-500` + badge “Rekomendasi Teratas”.
+
+### 7.11 Footer kontak pelanggan (`CustomerFooter`)
+
+- Satu komponen reusable di `src/components/layout/CustomerFooter.jsx`, dirender sekali oleh `DashboardLayout` hanya untuk `area="customer"`.
+- Kartu gelap `ink-950` berborder `ink-800`, radius `rounded-2xl`, `shadow-soft`; grid 3 kolom di desktop (`md:grid-cols-3`) dan vertikal di mobile.
+- Tiga bagian: identitas + logo `/favicon.svg`, “Hubungi Kami” (WhatsApp, website, email), dan “Lokasi Kami” (Office, Factory, Plantation).
+- Ikon WhatsApp memakai SVG inline (Lucide tidak menyediakan logo brand) sebagai tautan aktif `https://wa.me/6285952469007` dengan `target="_blank" rel="noopener noreferrer"` dan `aria-label="Hubungi Panambas melalui WhatsApp"`. Nomor telepon memakai `tel:+6285952469007`, email `mailto:marketing@panambas.com`.
+- Baris bawah memakai tahun berjalan (`new Date().getFullYear()`) dan teks “All Rights Reserved”.
+- Semua tautan punya focus ring terlihat; alamat dibungkus `break-words`/`break-all` untuk mencegah overflow horizontal di 360px.
 
 ---
 

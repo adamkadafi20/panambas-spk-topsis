@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../ui';
 import { cx } from '../ui';
+import CustomerFooter from './CustomerFooter';
 
 const CUSTOMER_NAV = [
   { to: '/app', label: 'Beranda', icon: Home, end: true },
@@ -82,6 +83,7 @@ export default function DashboardLayout({ area = 'customer' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isCustomer = area !== 'admin';
   const nav = area === 'admin' ? ADMIN_NAV : CUSTOMER_NAV;
   const title = TITLES.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] || 'Panambas';
 
@@ -178,7 +180,7 @@ export default function DashboardLayout({ area = 'customer' }) {
   );
 
   return (
-    <div className="min-h-screen bg-surface">
+    <div className={cx('min-h-screen bg-surface', isCustomer && 'flex flex-col')}>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] lg:block">{sidebar}</aside>
 
       {mobileOpen ? (
@@ -188,7 +190,7 @@ export default function DashboardLayout({ area = 'customer' }) {
         </div>
       ) : null}
 
-      <div className="lg:pl-[264px]">
+      <div className={cx('lg:pl-[264px]', isCustomer && 'flex flex-1 flex-col')}>
         <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-surface/85 backdrop-blur-xl">
           <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
             <button
@@ -224,10 +226,16 @@ export default function DashboardLayout({ area = 'customer' }) {
           <Outlet />
         </main>
 
-        <footer className="mx-auto flex w-full max-w-[1500px] flex-col items-center justify-between gap-2 px-4 pb-6 text-[11px] text-slate-400 sm:flex-row sm:px-6 lg:px-8">
-          <p>© 2026 Panambas · Sistem Pendukung Keputusan Tanaman Hias Indoor</p>
-          <p>Metode TOPSIS · React + Express + MySQL</p>
-        </footer>
+        {isCustomer ? (
+          <div className="mx-auto mt-auto w-full max-w-[1500px] px-4 pb-6 sm:px-6 lg:px-8">
+            <CustomerFooter />
+          </div>
+        ) : (
+          <footer className="mx-auto flex w-full max-w-[1500px] flex-col items-center justify-between gap-2 px-4 pb-6 text-[11px] text-slate-400 sm:flex-row sm:px-6 lg:px-8">
+            <p>© 2026 Panambas · Sistem Pendukung Keputusan Tanaman Hias Indoor</p>
+            <p>Metode TOPSIS · React + Express + MySQL</p>
+          </footer>
+        )}
       </div>
     </div>
   );

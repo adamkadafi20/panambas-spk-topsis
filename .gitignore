@@ -1,3 +1,8 @@
+
+# =====================================
+# PANAMBAS - GIT IGNORE
+# =====================================
+
 # Dependencies
 node_modules/
 **/node_modules/
@@ -5,50 +10,49 @@ node_modules/
 # Build output
 frontend/dist/
 
-# Environment & secrets
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
+backend/.env.tidbcloud
+backend/.env
+frontend/.env
 
 # Logs
 logs/
 *.log
 backend/logs/
 
-# Uploads runtime (gambar buatan pengguna)
+# User uploaded files (runtime)
 backend/uploads/*
 !backend/uploads/.gitkeep
 
-# Tooling output
+# Database backups
+backups/
+
+# Test artifacts
+auth-test-result.json
+ui-test-result.json
 tools/screenshots/
 tools/ui-test/ui-test-result.json
 tools/ui-test/auth-test-result.json
-ui-test-result.json
 
-# Database backup (dapat berisi data pribadi)
-backups/
-
-# Editor / OS
+# Editor and operating system
 .vscode/
 .idea/
 Thumbs.db
 desktop.ini
 *.swp
 
-# Environment secrets
-.env
-.env.*
-!.env.example
-backend/.env
-frontend/.env
+# Local backup archives
 panambas-source.zip
 
-# ngrok lokal (berisi authtoken)
+# Ngrok local credentials
 ngrok.yml
 ngrok.local.yml
 *.ngrok.yml
 .ngrok/
 
-# Vercel lokal
+# Vercel local configuration
 .vercel/
-auth-test-result.json 
+backend/.env.tidbcloud

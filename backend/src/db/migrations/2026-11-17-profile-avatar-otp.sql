@@ -5,8 +5,14 @@
 -- Sifat: ADDITIVE ONLY. Tidak ada DROP/TRUNCATE/DELETE data lama.
 -- ============================================================
 
+-- TiDB memvalidasi seluruh perubahan dalam satu ALTER TABLE terhadap skema
+-- sebelum eksekusi, sehingga `ADD COLUMN token_version ... AFTER avatar`
+-- ditolak bila `avatar` ditambahkan di pernyataan yang sama. Karena itu
+-- pernyataan dipecah: avatar lebih dulu, baru token_version.
 ALTER TABLE users
-  ADD COLUMN IF NOT EXISTS avatar VARCHAR(255) NULL AFTER address,
+  ADD COLUMN IF NOT EXISTS avatar VARCHAR(255) NULL AFTER address;
+
+ALTER TABLE users
   ADD COLUMN IF NOT EXISTS token_version INT UNSIGNED NOT NULL DEFAULT 0 AFTER avatar;
 
 CREATE TABLE IF NOT EXISTS password_reset_otps (

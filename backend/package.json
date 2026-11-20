@@ -14,6 +14,10 @@
     "test:snapshot": "node test/snapshot-detail.mjs",
     "test:mailer": "node test/mailer.mjs",
     "check:smtp": "node scripts/check-smtp.mjs",
+    "check:tidb-cloud": "node scripts/check-tidb-cloud.mjs",
+    "prepare:tidb-cloud-db": "node scripts/check-tidb-cloud.mjs --create-db",
+    "audit:tidb-schema": "node scripts/audit-tidb-schema.mjs",
+    "apply:tidb-ddl": "node scripts/apply-tidb-ddl.mjs",
     "test:gmail": "node scripts/test-gmail-otp.mjs"
   },
   "dependencies": {

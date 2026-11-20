@@ -398,6 +398,48 @@ Yang **belum** dapat diklaim selesai:
 - Pengiriman email nyata dan migrasi produksi belum diuji.
 - ngrok belum dijalankan pada sesi ini.
 
+### 7.13 Audit kompatibilitas TiDB Cloud Starter — 20 November 2026
+
+Instance `panambasprod01` (TiDB Cloud Starter, MySQL-compatible, branch `main`, endpoint `gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000`) telah dibuat. Audit berikut read-only; `seed.js`, `DROP`, `TRUNCATE`, reset, dan import data **tidak dijalankan**.
+
+- TCP/4000 ke endpoint publik terjangkau dari host ini (`Test-NetConnection` = `True`). Ini bukan pengujian TLS/autentikasi.
+- `backend/src/config/db.js`: `mysql2` ^3.11.0 mendukung TLS, tetapi konfigurasi hanya mengirim `rejectUnauthorized`; belum ada `DB_SSL_CA` / `verifyIdentity`. Perbaikan disarankan sebelum aplikasi dipindah ke cloud.
+- Username TiDB Cloud Starter wajib memakai prefix unik dari dialog **Connect** (format `<prefix>.root`); nama instance bukan prefix.
+- Skema umumnya kompatibel (`ENUM`, `JSON`, `DECIMAL`, FK `CASCADE`/`SET NULL` didukung). Catatan: `CHECK` default nonaktif di TiDB; `ADD COLUMN ... AFTER avatar` dalam satu `ALTER TABLE` berisiko ditolak; kolasi default TiDB `utf8mb4_bin` berbeda dari XAMPP (`utf8mb4_general_ci`).
+- Tidak ada trigger, stored procedure, event, `FULLTEXT`, atau `SPATIAL` pada skema/migrasi/kode backend.
+
+Prosedur koneksi (password tidak ditulis ke chat):
+
+1. Pastikan IP publik host masuk IP Access List Public Endpoint TiDB Cloud.
+2. Isi kunci dari header `backend/scripts/check-tidb-cloud.mjs` ke `backend/.env.tidbcloud` (terabaikan git).
+3. `cd backend && npm run check:tidb-cloud` — tes koneksi read-only.
+4. Jika lolos: `npm run prepare:tidb-cloud-db` — `CREATE DATABASE IF NOT EXISTS panambas_spk ...`, tanpa tabel dan tanpa data.
+5. DDL tabel non-destruktif dan import data masih menunggu persetujuan/pemeriksaan terpisah.
+
+Status: koneksi TLS/autentikasi cloud **belum diverifikasi** karena prefix, password, dan path CA tidak disediakan pada iterasi ini. `backend/.env` lokal tidak diubah.
+
+### 7.14 Footer kontak resmi area pelanggan — 20 November 2026
+
+- Komponen reusable baru: `frontend/src/components/layout/CustomerFooter.jsx` (identitas, WhatsApp + tel, website, email, Office/Factory/Plantation, copyright tahun dinamis).
+- Integrasi di `DashboardLayout.jsx`: footer ini dirender sekali hanya untuk `area="customer"`; footer teks lama tetap dipakai admin tanpa perubahan. Wrapper customer memakai `flex min-h-screen flex-col` + `mt-auto` agar footer berada di bawah konten pendek tanpa menutupi konten.
+- Tidak ada perubahan TOPSIS, auth, admin, database, atau dependency baru.
+- Build frontend sukses (`vite build`, 2203 modul, tanpa error).
+- Pemeriksaan terfokus (Chrome headless, 1440px + 360px): **25/25 lulus** — footer tampil tepat satu kali di 11 rute `/app/*` yang diuji (termasuk hasil & detail TOPSIS), tautan WhatsApp `https://wa.me/6285952469007` dengan `target="_blank" rel="noopener noreferrer"` dan `aria-label`, tautan `tel:`/`mailto:`/website benar, serta tanpa overflow horizontal di 360px.
+- UI regresi existing (`tools/ui-test/ui-test.js`): seluruh pemeriksaan halaman pelanggan lulus, termasuk responsif 390px. 9 kasus gagal bersifat **pra-ada dan di luar ruang lingkup**: kredensial demo admin (`admin@panambas.id` / `admin123`) kini mengembalikan HTTP 401 sehingga alur admin gagal login, dan satu `waitForFunction` detail TOPSIS menunggu jalur `/app/detail` akibat `resultPath` dibaca dari halaman bukan hasil wizard. Tidak ada kaitan dengan footer; tidak ada perbaikan DB/akun yang dilakukan.
+- Screenshot: `footer-desktop.png` dan `footer-mobile.png` di direktori temp sesi (panduan 360px, latar `ink-950`).
+
+### 7.15 Persiapan produksi TiDB Cloud — 20 November 2026
+
+Koneksi TLS dan database `panambas_spk` sudah tersedia di cloud (TiDB v8.5.3 serverless). Pekerjaan berikut **read-only/additive**; tidak ada `seed`, `DROP`, `TRUNCATE`, reset, atau import data.
+
+- `backend/src/config/db.js`: `buildDbConfig()` diekspor; `DB_SSL_CA` mendukung path PEM atau PEM inline, `DB_SSL_VERIFY_IDENTITY` default `true` saat CA dipakai. XAMPP lokal tetap memakai `DB_SSL=false` → tidak ada opsi `ssl`, kredensial lokal tidak diubah. `migrate.js` kini memakai konfigurasi yang sama.
+- `backend/src/db/migrations/2026-11-17-profile-avatar-otp.sql`: `ALTER TABLE users` dipecah menjadi dua pernyataan (`avatar` lebih dulu, lalu `token_version ... AFTER avatar`) sesuai batasan TiDB yang memvalidasi seluruh klausa sebelum eksekusi.
+- `backend/src/db/schema-tidb.sql` baru: 11 tabel create-only (`CREATE TABLE IF NOT EXISTS`), tanpa DML/DDL destruktif, index inline, kolasi `utf8mb4_general_ci`, nama index unik local (`email`/`slug`/`code`) dipertahankan.
+- Skrip baru: `scripts/audit-tidb-schema.mjs` (validasi statis + inventaris read-only lokal/cloud), `scripts/apply-tidb-ddl.mjs` (dry-run default; `--apply` hanya setelah persetujuan). Script di `backend/package.json`: `audit:tidb-schema`, `apply:tidb-ddl`. `.env.example` mendokumentasikan `DB_SSL_CA` / `DB_SSL_VERIFY_IDENTITY`.
+- Runbook lengkap: `TIDB_MIGRATION.md` (backup, urutan load FK-safe, sinkronisasi `AUTO_INCREMENT`, verifikasi, cutover/rollback).
+- **Hasil uji**: `audit:tidb-schema` lokal **35/35 lulus**, cloud **10/10 lulus** (0 tabel di cloud = DDL belum diterapkan); `check:tidb-cloud` lulus (Ssl_cipher `TLS_AES_128_GCM_SHA256`); `apply:tidb-ddl` dry-run lulus; `test:topsis` **36/36**, `test:snapshot` **479/479**; `node --check` semua skrip lulus. `test:auth` sengaja dilewati karena skrip menghapus akun uji yang dibuatnya sendiri (berada di luar aturan larangan penghapusan akun pada iterasi ini).
+- **Status**: DDL dan prosedur siap, tetapi DDL **belum** diterapkan ke cloud dan **tidak ada data yang dipindahkan**. Menunggu persetujuan sebelum `apply --apply` dan migrasi data.
+
 ### 7.7 Verifikasi ulang laptop rumah (8 November 2026)
 
 Pekerjaan dilanjutkan dari komputer kantor tanpa reset database. Perintah `seed`/`DROP`/`TRUNCATE` **tidak dijalankan**. Jumlah baris diukur langsung dari `panambas_spk` sebelum dan sesudah pengujian:
@@ -481,6 +523,7 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 
 - Registrasi pelanggan mandiri sudah tersedia; registrasi admin publik tetap tidak diizinkan.
 - Deployment internet publik **belum dijalankan**. Konfigurasi Vercel disiapkan, tetapi URL produksi, MySQL produksi/TLS, Vercel Blob, dan migrasi produksi belum diuji.
+- TiDB Cloud Starter `panambasprod01`: koneksi TLS/autentikasi dan `CREATE DATABASE IF NOT EXISTS panambas_spk` **sudah berhasil**. DDL create-only dan prosedur backup/migrasi sudah disiapkan (§7.15, `TIDB_MIGRATION.md`), tetapi DDL belum diterapkan dan data belum dipindahkan — menunggu persetujuan. Konfigurasi `.env` XAMPP tidak diubah.
 - Pengiriman email OTP nyata belum diuji karena kredensial Gmail App Password belum tersedia. Pengujian lokal memakai `MAIL_DEV_LOG=true` yang hanya menulis ke `backend/logs/mail-dev.log` (tidak aktif di produksi).
 - Pemeriksaan SMTP aman sudah tersedia: `npm run check:smtp` dan `GET /api/mail/health` (admin). Status saat ini: `dev-log`, SMTP belum terkonfigurasi; hasil `check:smtp` tidak membocorkan kredensial.
 - Bila Gmail menolak autentikasi, backend mengembalikan pesan aman yang menyarankan App Password; OTP tetap dihapus dan respons `forgot-password` tetap generik.
