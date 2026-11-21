@@ -64,7 +64,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - OTP 6 digit dibuat dengan `crypto.randomInt`, berlaku 5–10 menit (default 10), disimpan sebagai hash, maksimal 5 percobaan, sekali pakai, dan dibatasi cooldown 60 detik + rate limit per email/IP. OTP tidak pernah tampil di API, UI, atau log produksi.
 - Email tidak terdaftar tetap menerima pesan generik yang sama (tidak membocorkan keberadaan akun).
 - Reset token berupa nilai acak 32 byte, disimpan sebagai hash SHA-256, berlaku 15 menit dan sekali pakai.
-- Avatar: JPEG/PNG/WebP, maksimal 2 MB, tipe diverifikasi dari signature file, nama file acak; avatar lama dihapus setelah database diperbarui.
+- Avatar: JPEG/PNG/WebP, maksimal 2 MB, tipe diverifikasi dari signature file, nama file acak; avatar lama dihapus setelah database diperbarui. Produksi memakai Blob private; klien menerima `/api/uploads/avatar/<id>` dan endpoint backend melakukan autentikasi + otorisasi (self/admin) sebelum mengalirkan gambar.
 - Tidak ada akun demo, kredensial pengujian, atau pilihan role pada antarmuka publik.
 
 **State:** loading saat memeriksa sesi, error kredensial/validasi, sukses toast + redirect, form disabled saat submit, cooldown OTP terlihat, dan status unggah avatar (memilih, mengunggah, berhasil, gagal).

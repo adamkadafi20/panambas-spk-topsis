@@ -24,6 +24,16 @@ import mailRoutes from './routes/mail.js';
 
 const app = express();
 
+// Di Vercel, Express berada di belakang proxy. Aktifkan `trust proxy` agar
+// req.ip mencerminkan alamat klien untuk rate limiting OTP berbasis IP.
+// Lokal tetap tidak mempercayai proxy agar perilaku XAMPP tidak berubah.
+const trustProxyRaw = String(process.env.TRUST_PROXY || '').trim();
+if (trustProxyRaw) {
+  app.set('trust proxy', trustProxyRaw === 'true' ? true : Number(trustProxyRaw) || false);
+} else if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
 const configuredOrigins = String(process.env.CLIENT_ORIGIN || '')
   .split(',')
   .map((origin) => origin.trim())

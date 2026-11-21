@@ -242,7 +242,10 @@ npm run migrate   # NON-DESTRUKTIF: menerapkan migrasi yang belum ada
 | `CLIENT_ORIGIN` | Produksi | Origin frontend yang diizinkan, pisahkan dengan koma bila lebih dari satu |
 | `NODE_ENV` | Produksi | Set `production` agar `JWT_SECRET` wajib tersedia |
 | `STORAGE_DRIVER` | Produksi | `local` (default) atau `vercel-blob` |
-| `BLOB_READ_WRITE_TOKEN` | Produksi | Token Vercel Blob bila `STORAGE_DRIVER=vercel-blob` |
+| `CATALOG_BLOB_STORE_ID` / `AVATAR_BLOB_STORE_ID` | Produksi | Id dua store Blob (public untuk katalog, private untuk avatar); OIDC di Vercel |
+| `CATALOG_BLOB_READ_WRITE_TOKEN` / `AVATAR_BLOB_READ_WRITE_TOKEN` | Alternatif | Token statis per store bila tidak memakai OIDC; keduanya wajib berbeda |
+| `BLOB_READ_WRITE_TOKEN` | Kompatibilitas | Fallback katalog saja; jangan dipakai untuk avatar |
+| `BLOB_AVATAR_ACCESS` | Produksi | Default `private`; avatar dibaca lewat `/api/uploads/avatar/:id` ber-auth |
 | `MAIL_HOST` / `MAIL_PORT` | OTP | Gmail `smtp.gmail.com` / `587` (STARTTLS) atau `465` (`MAIL_SECURE=true`) |
 | `MAIL_SECURE` | OTP | `false` untuk 587, `true` untuk 465 |
 | `MAIL_USER` / `MAIL_PASS` | OTP | Email Gmail + **App Password 16 karakter** (bukan password akun) |
@@ -289,7 +292,7 @@ npm run build
 ## Deployment (persiapan, belum dijalankan)
 
 - **Vercel**: frontend root `frontend` (build `npm run build`, output `dist`, SPA rewrite) dan backend sebagai Vercel Functions melalui `backend/api/index.js`. Database wajib MySQL eksternal dengan TLS, bukan XAMPP lokal.
-- **Penyimpanan produksi**: set `STORAGE_DRIVER=vercel-blob` + `BLOB_READ_WRITE_TOKEN`; filesystem Vercel tidak persisten.
+- **Penyimpanan produksi**: set `STORAGE_DRIVER=vercel-blob` dan sambungkan dua Blob store ke project backend — public untuk katalog, private untuk avatar. Filesystem Vercel tidak persisten. URL avatar privat tidak pernah dikirim ke browser; frontend memuatnya lewat endpoint `/api/uploads/avatar/:id` ber-auth.
 - **Email OTP**: set Gmail App Password pada environment Vercel; jangan aktifkan `MAIL_DEV_LOG` di produksi.
 - **Jangan jalankan seed** di produksi. Backup database, lalu jalankan migrasi non-destruktif.
 - Panduan lengkap: `docs/DEPLOYMENT_VERCEL.md`.

@@ -1,6 +1,6 @@
 # Prosedur Backup & Migrasi Data — XAMPP MySQL/MariaDB ke TiDB Cloud Starter
 
-Dokumen ini adalah **runbook yang disiapkan, belum dijalankan**. Migrasi data aktual menunggu persetujuan eksplisit. Tidak ada `seed.js`, `DROP`, `TRUNCATE`, reset, atau penghapusan data yang boleh dilakukan.
+Status: **migrasi selesai dan terverifikasi pada 20 November 2026**. Dokumen ini tetap dipertahankan sebagai runbook; **jangan menjalankan ulang** DDL, impor, atau sinkronisasi `AUTO_INCREMENT` pada target yang sudah berisi data. Tidak ada `seed.js`, `DROP`, `TRUNCATE`, reset, atau penghapusan data yang dilakukan.
 
 ## 0. Prinsip
 
@@ -60,7 +60,7 @@ SELECT
 
 Simpan hasilnya; ini dipakai sebagai acceptance criteria pasca-migrasi.
 
-## 3. Terapkan DDL ke cloud (butuh persetujuan)
+## 3. Terapkan DDL ke cloud ✅ SUDAH DIJALANKAN (20 Nov 2026)
 
 ```powershell
 cd backend
@@ -70,7 +70,7 @@ npm run apply:tidb-ddl -- --apply          # HANYA setelah disetujui
 
 Skrip hanya menerapkan `CREATE TABLE IF NOT EXISTS`, tidak mengimpor data, dan mencetak jumlah tabel hasil verifikasi (`11`).
 
-## 4. Muat data dengan urutan aman FK
+## 4. Muat data dengan urutan aman FK ✅ SUDAH DIJALANKAN (20 Nov 2026)
 
 Lakukan pada jendela maintenance (write freeze) agar tidak ada selisih data saat transfer. Muat **parent lebih dulu**, gunakan file dump per tabel atau sesuaikan urutan baris:
 
@@ -92,7 +92,7 @@ mysql --defaults-extra-file=.<file-opsi-cloud> panambas_spk < backup-panambas-da
 
 Jika dump dibuat sebagai satu file dalam urutan di atas, `FOREIGN_KEY_CHECKS` tidak perlu dimatikan. Hindari `SET FOREIGN_KEY_CHECKS=0` kecuali ada orphan yang sudah diverifikasi dan disetujui.
 
-## 5. Sinkronkan AUTO_INCREMENT (wajib setelah import explicit ID)
+## 5. Sinkronkan AUTO_INCREMENT (wajib setelah import explicit ID) ✅ SUDAH DIJALANKAN
 
 TiDB menyimpan nilai eksplisit saat import, tetapi allocator auto-increment perlu disetel ulang agar INSERT berikutnya tidak bentrok. Untuk 8 tabel berikut, jalankan dengan nilai `MAX(id)+1` aktual di cloud:
 
@@ -108,6 +108,8 @@ ALTER TABLE activity_logs         AUTO_INCREMENT = <max_logs_plus_1>;
 ```
 
 Ambil nilainya dengan `SELECT MAX(id) + 1 FROM <tabel>;`. **Jangan** menetapkan nilai lebih kecil daripada `MAX(id)` (TiDB memerlukan `FORCE` dan berisiko duplikat).
+
+Catatan hasil aktual: TiDB Cloud Starter melaporkan `information_schema.TABLES.AUTO_INCREMENT = 0` untuk semua tabel, tetapi `SHOW CREATE TABLE` menampilkan nilai allocator yang benar (mis. `AUTO_INCREMENT=30002`). Gunakan `SHOW CREATE TABLE`, bukan `information_schema`, saat memverifikasi sinkronisasi.
 
 ## 6. Verifikasi pasca-migrasi
 
@@ -133,11 +135,24 @@ Lakukan uji endpoint baca (katalog, detail tanaman ID 14, riwayat, detail TOPSIS
 - **Cutover**: arahkan environment produksi ke endpoint cloud memakai variabel `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`, `DB_SSL_CA`, `DB_SSL_VERIFY_IDENTITY=true` (isi di hosting, jangan commit). `backend/.env` lokal tetap dipertahankan untuk development.
 - **Rollback**: arahkan kembali ke database lokal/XAMPP. Tidak perlu menghapus data di cloud — biarkan sebagai cadangan sampai migrasi dinyatakan stabil.
 
-## 8. Status saat ini
+## 8. Status saat ini — SELESAI (20 November 2026)
 
-- ✅ DDL, skrip audit, dan skrip apply sudah disiapkan dan diuji (tanpa perubahan data).
-- ⏳ DDL **belum** diterapkan ke cloud (mode dry-run saja).
-- ⏳ Backup, load data, sinkronisasi auto-increment, verifikasi, dan cutover **belum** dijalankan — menunggu persetujuan Anda.
+| Item | Hasil |
+| --- | --- |
+| Backup lokal | `C:\panambas-backups\panambas_spk_20261120080401_tables.sql` sha256 `049f3bf28a715947e0ddee70afa89874e0ee8717c64e13b42d0236bcc15301df`; `..._full.sql` sha256 `4117572f1a98014b8bab04830561f0962354291b96466906b0089469f7d6ae0d`. Keduanya tidak diubah. |
+| Target sebelum DDL | `panambas_spk` kosong (0 tabel), TLS `verifyIdentity=true`, cipher `TLS_AES_128_GCM_SHA256`. |
+| DDL | Dry-run lulus, lalu `--apply` → **11 tabel**. Audit struktur **27/27 PASS**, audit cloud **10/10 PASS**. |
+| Impor data | Satu eksekusi sukses, **646 baris**, 11 tabel, satu transaksi, `COMMIT`. Dua kegagalan sebelumnya terjadi di preflight **read-only** sebelum INSERT pertama, sehingga bukan kegagalan parsial. |
+| Jumlah baris | `schema_migrations` 1, `users` 4, `plants` 9, `criteria` 8, `plant_scores` 72, `consultations` 37, `recommendations` 228, `favorites` 4, `password_reset_otps` 5, `password_reset_tokens` 3, `activity_logs` 275 — identik sumber/target. |
+| Fokus verifikasi | Tanaman ID 14 ada (`ssss`, Merambat) + 8 skor + 17 rekomendasi + 0 favorit; 37 konsultasi; 228 rekomendasi; 0 orphan FK; bobot kriteria total 100. |
+| Snapshot TOPSIS | SHA-256 kanonik identik: `f25aa74aba34e7c240ef83eb8db2d2be18d368241e76b044c1bf23e4758da58f`. |
+| AUTO_INCREMENT | 8 tabel tersinkron; nilai allocator TiDB > `MAX(id)` (mis. users `30002 > 14`, activity_logs `30002 > 356`). |
+| Regresi | `test:topsis` **36/36**, `test:snapshot` **479/479**, smoke backend-cloud berhasil membaca tabel, ID 14, dan snapshot JSON. |
+| Skrip helper | `backend/scripts/verify-tidb-target.mjs`, `migrate-data-to-tidb.mjs`, `smoke-cloud-backend.mjs` — belum di-commit, tanpa kredensial, tidak menjalankan DDL/DML destruktif. |
+
+**Larangan tetap berlaku:** jangan menjalankan ulang impor, `apply:tidb-ddl -- --apply`, `seed`, `DROP`, `TRUNCATE`, `DELETE`, atau mengubah firewall TiDB. Cutover aplikasi ke cloud belum dilakukan dan memerlukan tinjauan terpisah.
+
+**Catatan 20 November 2026 (read-only):** `node scripts/audit-image-references.mjs` dijalankan terhadap cloud dengan CA PEM + `verifyIdentity=true`; hasil: `plants` 1 referensi `/uploads/...` (id 14, `ssss`), `users` 0 (`avatar` null pada 4 akun), `consultations` 0. Tidak ada DDL/DML, tidak ada perubahan kredensial/firewall. Untuk Vercel, siapkan user aplikasi least-privilege (`SELECT, INSERT, UPDATE, DELETE` pada `panambas_spk.*`) melalui TiDB Cloud SQL Console/CLI; jangan memakai user root di environment produksi. Detail: `docs/DEPLOYMENT_VERCEL.md` §3.1.
 
 ## 9. Catatan kompatibilitas TiDB
 

@@ -42,7 +42,7 @@ Menyimpan akun admin dan pelanggan.
 | `role` | ENUM('admin','customer') | tidak | `customer` | Peran |
 | `phone` | VARCHAR(30) | ya | NULL | Profil |
 | `address` | VARCHAR(255) | ya | NULL | Profil |
-| `avatar` | VARCHAR(255) | ya | NULL | URL foto profil (`/uploads/...` atau Vercel Blob) |
+| `avatar` | VARCHAR(255) | ya | NULL | Referensi internal foto profil (`/uploads/...`, URL Blob public, atau URL Blob **private**). URL privat tidak diekspos; API mengirim `/api/uploads/avatar/<id>` |
 | `token_version` | INT UNSIGNED | tidak | 0 | Versi sesi; dinaikkan saat password berubah/direset |
 | `created_at` | TIMESTAMP | tidak | CURRENT_TIMESTAMP | Waktu dibuat |
 

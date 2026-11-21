@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, Loader2, X } from 'lucide-react';
-import { assetUrl } from '../lib/api';
+import { assetUrl, fetchAvatarBlob, isAvatarProxy } from '../lib/api';
 
 export const cx = (...values) => values.filter(Boolean).join(' ');
 
@@ -178,11 +178,42 @@ export function Field({ label, error, hint, required, children, className = '' }
   );
 }
 
+/** Avatar privat dimuat lewat fetch ber-auth karena <img> tidak bisa mengirim bearer token. */
+function useAvatarSource(src) {
+  const proxy = isAvatarProxy(src) ? String(src).trim() : '';
+  const [objectUrl, setObjectUrl] = useState('');
+
+  useEffect(() => {
+    if (!proxy) {
+      setObjectUrl('');
+      return undefined;
+    }
+    let cancelled = false;
+    let created = '';
+    fetchAvatarBlob(proxy)
+      .then((blob) => {
+        if (cancelled) return;
+        created = URL.createObjectURL(blob);
+        setObjectUrl(created);
+      })
+      .catch(() => {
+        if (!cancelled) setObjectUrl('');
+      });
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [proxy]);
+
+  return proxy ? objectUrl : assetUrl(src);
+}
+
 export function Avatar({ name = '', src = '', alt, size = 'md', className = '' }) {
   const [failed, setFailed] = useState(false);
+  const resolved = useAvatarSource(src);
   useEffect(() => {
     setFailed(false);
-  }, [src]);
+  }, [src, resolved]);
 
   const initials = name
     .split(' ')
@@ -191,7 +222,6 @@ export function Avatar({ name = '', src = '', alt, size = 'md', className = '' }
     .map((part) => part[0]?.toUpperCase())
     .join('');
   const sizes = { sm: 'h-8 w-8 text-[11px]', md: 'h-10 w-10 text-xs', lg: 'h-14 w-14 text-base' };
-  const resolved = assetUrl(src);
   return (
     <span className={cx('grid shrink-0 place-items-center overflow-hidden rounded-full bg-leaf-100 font-bold text-leaf-800', sizes[size], className)}>
       {resolved && !failed ? (

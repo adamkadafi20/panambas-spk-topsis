@@ -198,7 +198,7 @@ Alasan dibuat dari kriteria dengan skor kecocokan ≥ 4, diurutkan menurun, maks
 | BR-09 | Admin tidak bisa menghapus kriteria terakhir | API 400 |
 | BR-10 | Email unik; password registrasi/perubahan minimal 8 karakter dan mengandung huruf serta angka | API 400/409 |
 | BR-11 | Upload hanya gambar JPG/PNG/WebP, maksimal 2 MB, diverifikasi dari signature file | API 400 |
-| BR-12 | Foto tanaman/ruangan/avatar disimpan di penyimpanan persisten; lokal memakai `/uploads/...`, produksi memakai Vercel Blob | URL tersimpan di database |
+| BR-12 | Foto tanaman/ruangan/avatar disimpan di penyimpanan persisten; lokal memakai `/uploads/...`, produksi memakai Vercel Blob. Katalog memakai store public; avatar memakai store private dan hanya dibaca lewat endpoint backend ber-autentikasi | Referensi tersimpan di database; URL Blob privat tidak pernah dikirim ke klien |
 | BR-13 | Perubahan password wajib password sebelumnya yang benar; password baru berbeda dari yang lama | API 400 |
 | BR-14 | OTP lupa password 6 digit, hashed, berlaku 5–10 menit, maksimal 5 percobaan, sekali pakai, dan dibatasi per email/IP | API 400/429 |
 | BR-15 | Reset password dan perubahan password membatalkan token lama melalui `token_version` | Token lama 401 |

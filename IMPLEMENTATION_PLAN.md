@@ -9,13 +9,8 @@ Dokumen ini mencatat **urutan implementasi, status aktual, bukti pengujian, dan 
 | Selesai fitur inti | 6 November 2026 |
 | Finalisasi keamanan & deployment | 17 November 2026 |
 | Lokasi | `C:\xampp\htdocs\panambas` |
-<<<<<<< HEAD
-| Status | **Selesai & teruji** (12/12 modul; auth 29/29 API + 22/22 UI; regresi UI 23/23; regresi API 27/27) |
-| Pembaruan terakhir | 9 November 2026 — isolasi akun uji, verifikasi placeholder foto, audit keamanan pra-produksi (tanpa reset database) |
-=======
-| Status | **Fitur inti & finalisasi selesai** (12/12 modul; auth 60/60, TOPSIS 36/36, API 26/26, UI 26/26, auth UI 24/24) |
-| Pembaruan terakhir | 18 November 2026 — verifikasi angka snapshot TOPSIS nyata, regressi penuh, perbaikan konsistensi dokumen |
->>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
+| Status | **Fitur inti & finalisasi selesai** (12/12 modul; auth 60/60, TOPSIS 36/36, API 27/27, UI 26/26, auth UI 24/24; storage 41/41) |
+| Pembaruan terakhir | 21 November 2026 — audit OIDC dua Blob store, patch dependency Vite/esbuild, regressi production-readiness, finalisasi deployment |
 
 ---
 
@@ -94,7 +89,7 @@ panambas/
 └─ *.md                       # dokumen SOT
 ```
 
-Frontend produksi dan API berjalan di **satu origin** `http://localhost:4000` saat lokal. Pada Vercel, frontend statis dan `/api` berada pada domain yang sama; `VITE_API_BASE_URL` hanya diperlukan bila API dipisah.
+Frontend produksi dan API berjalan di **satu origin** `http://localhost:4000` saat lokal. Pada Vercel (dua project), frontend memakai `VITE_API_URL` untuk menunjuk ke project backend; `VITE_API_BASE_URL` tetap didukung sebagai nama lama.
 
 ---
 
@@ -187,9 +182,6 @@ Dari root proyek:
 
 ## 7. Bukti Pengujian
 
-<<<<<<< HEAD
-### 7.1 API regresi modul — 27/27 lulus
-=======
 ### 7.1 Perlindungan data & migrasi
 
 Sebelum migrasi pada 17 November 2026:
@@ -200,23 +192,16 @@ Sebelum migrasi pada 17 November 2026:
 - Tanaman tambahan pengguna (ID 14, `ssss`), akun lama, konsultasi, dan rekomendasi tetap utuh.
 - Semua uji berjalan pada database yang sama tanpa menghapus data lama.
 
-### 7.2 API regresi modul — 26/26 lulus
->>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
+### 7.2 API regresi modul — 27/27 lulus
 
 Cakupan:
 
 - Health check + koneksi database.
 - Login admin/pelanggan, password salah, route tanpa token.
 - Guard role (pelanggan tidak bisa matriks admin).
-<<<<<<< HEAD
-- Katalog minimal 8 tanaman seed + kelengkapan slug, detail + 8 skor.
-- Bobot total 100%, validasi bobot < 100.
-- Matriks kriteria–tanaman lengkap, simpan idempoten.
-=======
 - Katalog 8 tanaman seed + toleransi tanaman tambahan, detail + 8 skor.
 - Bobot total 100%, validasi bobot < 100.
 - Matriks 8×8 (atau lebih sesuai data), simpan idempoten.
->>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 - Konsultasi TOPSIS (201), ranking menurun, filter hewan, snapshot perhitungan.
 - Konsultasi pelanggan lain → 403.
 - Favorit tambah/daftar/hapus.
@@ -231,11 +216,7 @@ Perintah:
 powershell -ExecutionPolicy Bypass -File .\tools\api-test.ps1
 ```
 
-<<<<<<< HEAD
-Catatan (9 November 2026): dua kasus lama yang mengharapkan tepat **8 tanaman** kini memverifikasi **minimal 8 tanaman seed + kelengkapan slug**, sehingga tetap lulus dengan **9 tanaman** (ada tanaman tambahan `ssss` buatan pengguna, id 14) yang sengaja **tidak dihapus**. Skrip juga memakai akun QA terisolasi (`qa.api.*@panambas.test`) yang dihapus otomatis, sehingga konsultasi/favorit akun pelanggan lama tidak tersentuh. Hasil run: **27/27 lulus**.
-=======
-Catatan: uji tidak menghapus tanaman ID 14 (`ssss`) atau data pengguna. Kasus yang membutuhkan jumlah tanaman memakai toleransi/penanda data seed agar tetap lulus tanpa merusak data.
->>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
+Catatan (9 November 2026): dua kasus lama yang mengharapkan tepat **8 tanaman** kini memverifikasi **minimal 8 tanaman seed + kelengkapan slug**, sehingga tetap lulus dengan **9 tanaman** (ada tanaman tambahan `ssss` buatan pengguna, id 14) yang sengaja **tidak dihapus**. Skrip memakai akun QA terisolasi (`qa.api.*@panambas.test`) yang dihapus otomatis, sehingga konsultasi/favorit akun pelanggan lama tidak tersentuh. Hasil run: **27/27 lulus**. Kasus yang membutuhkan jumlah tanaman memakai toleransi/penanda data seed agar tetap lulus tanpa merusak data.
 
 ### 7.3 UI regresi modul — 26/26 lulus, tanpa error console/network
 
@@ -285,11 +266,7 @@ Skrip uji dijalankan terhadap API lokal dengan database yang sama (tanpa seed/re
 
 Akun/data uji dibersihkan otomatis setelah pengujian; data lama tidak dihapus.
 
-<<<<<<< HEAD
-### 7.4 Auth UI — 22/22 lulus
-=======
 ### 7.5 Auth UI — 24/24 lulus, tanpa error console/network
->>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 
 Perintah:
 
@@ -314,13 +291,9 @@ Cakupan:
 - Login, registrasi, profil, dan halaman detail pada viewport 390px tanpa overflow horizontal.
 - Akun uji UI dibersihkan otomatis setelah pengujian.
 
-<<<<<<< HEAD
-Catatan (8 November 2026): seluruh 22 alur auth lulus. Satu-satunya error console adalah `404` dari `/uploads/img-1794023323076-756575.jpg`, yaitu foto tanaman sisa uji `ssss` (plant id 14) yang filenya tidak ada di `backend/uploads/`. Error tersebut berasal dari data lama, bukan dari alur autentikasi, dan datanya sengaja tidak dihapus.
+Catatan (8 November 2026): pada run awal 22 alur auth lulus; satu-satunya error console adalah `404` dari `/uploads/img-1794023323076-756575.jpg`, yaitu foto tanaman sisa uji `ssss` (plant id 14) yang filenya tidak ada di `backend/uploads/`. Error tersebut berasal dari data lama, bukan dari alur autentikasi, dan datanya sengaja tidak dihapus. Verifikasi 18 November 2026: **24/24 alur lulus**. Hasil route SPA tercatat di §7.10.
 
-### 7.5 Route SPA
-=======
 ### 7.6 Perhitungan TOPSIS — 36/36 lulus
->>>>>>> 2780454 (Finalize Panambas TOPSIS and production features)
 
 Perintah:
 
@@ -394,8 +367,8 @@ Yang sudah dibuat:
 Yang **belum** dapat diklaim selesai:
 
 - Tidak ada URL Vercel nyata; deployment belum dijalankan.
-- MySQL produksi/TLS, kredensial Gmail App Password, dan Vercel Blob belum tersedia.
-- Pengiriman email nyata dan migrasi produksi belum diuji.
+- Gmail App Password dan Vercel Blob store belum dibuat/diisi (menunggu persetujuan).
+- Pengiriman email nyata belum diuji. Migrasi data TiDB sudah selesai (lihat §7.16).
 - ngrok belum dijalankan pada sesi ini.
 
 ### 7.13 Audit kompatibilitas TiDB Cloud Starter — 20 November 2026
@@ -438,7 +411,77 @@ Koneksi TLS dan database `panambas_spk` sudah tersedia di cloud (TiDB v8.5.3 ser
 - Skrip baru: `scripts/audit-tidb-schema.mjs` (validasi statis + inventaris read-only lokal/cloud), `scripts/apply-tidb-ddl.mjs` (dry-run default; `--apply` hanya setelah persetujuan). Script di `backend/package.json`: `audit:tidb-schema`, `apply:tidb-ddl`. `.env.example` mendokumentasikan `DB_SSL_CA` / `DB_SSL_VERIFY_IDENTITY`.
 - Runbook lengkap: `TIDB_MIGRATION.md` (backup, urutan load FK-safe, sinkronisasi `AUTO_INCREMENT`, verifikasi, cutover/rollback).
 - **Hasil uji**: `audit:tidb-schema` lokal **35/35 lulus**, cloud **10/10 lulus** (0 tabel di cloud = DDL belum diterapkan); `check:tidb-cloud` lulus (Ssl_cipher `TLS_AES_128_GCM_SHA256`); `apply:tidb-ddl` dry-run lulus; `test:topsis` **36/36**, `test:snapshot` **479/479**; `node --check` semua skrip lulus. `test:auth` sengaja dilewati karena skrip menghapus akun uji yang dibuatnya sendiri (berada di luar aturan larangan penghapusan akun pada iterasi ini).
-- **Status**: DDL dan prosedur siap, tetapi DDL **belum** diterapkan ke cloud dan **tidak ada data yang dipindahkan**. Menunggu persetujuan sebelum `apply --apply` dan migrasi data.
+- **Status pada saat audit**: DDL dan prosedur siap, belum diterapkan. **Status terbaru: selesai — lihat §7.16.**
+
+### 7.16 Production readiness Vercel & migrasi TiDB selesai — 20 November 2026
+
+**TiDB Cloud (Tahap B–E selesai, terverifikasi):**
+
+- Target `panambas_spk` kosong (0 tabel) sebelum DDL; TLS `verifyIdentity=true` + cipher `TLS_AES_128_GCM_SHA256` terverifikasi.
+- DDL create-only 11 tabel diterapkan sekali; audit struktur **27/27 PASS**, audit cloud **10/10 PASS**.
+- Impor data sekali berhasil: **646 baris** dari 11 tabel, satu transaksi, `COMMIT`. Dua percobaan sebelumnya gagal di preflight **read-only** (bug skrip), sebelum INSERT apa pun — bukan kegagalan parsial.
+- Verifikasi **29/29 PASS**: tanaman ID 14 (`ssss`) + 8 skor + 17 rekomendasi + 0 favorit; 37 konsultasi; 228 rekomendasi; bobot 100; 0 orphan FK; snapshot TOPSIS sha256 kanonik `f25aa74aba34e7c240ef83eb8db2d2be18d368241e76b044c1bf23e4758da58f`; AUTO_INCREMENT tersinkron (TiDB melaporkan 0 di `information_schema`, nilai nyata dibaca dari `SHOW CREATE TABLE`).
+- Backup lokal di `C:\panambas-backups` tidak diubah (hash diverifikasi ulang). Database lokal dan `backend/.env` tidak diubah. Detail: `TIDB_MIGRATION.md` §8.
+
+**Audit & perbaikan produksi Vercel (iterasi ini, tanpa deployment):**
+
+- `backend/api/index.js` mengekspor Express app tanpa `listen`; `src/app.js` API murni; `src/server.js` lokal menyimpan `express.static` + `listen`. Semua 10 grup route `/api/*` terpasang; `/api/health` hanya `SELECT 1` dan tidak mengungkap konfigurasi.
+- CORS memakai `CLIENT_ORIGIN`; di production tanpa origin terdaftar, CORS lintas-origin ditolak. `TRUST_PROXY` baru ditambahkan agar `req.ip` benar untuk rate limiting OTP di belakang Vercel (default otomatis aktif di production).
+- `buildDbConfig()` memakai TLS CA + `verifyIdentity=true`; `DB_SSL_CA` menerima path atau PEM inline; `DB_POOL_LIMIT` disarankan 3 di serverless. Tidak ada kredensial di source.
+- Frontend: `VITE_API_URL` kini nama kanonik (dengan fallback `VITE_API_BASE_URL`); `frontend/.env.example` diperbarui. `vercel.json` frontend sudah Vite/build `dist`/SPA rewrite; backend sudah rewrite `/api/(.*)` → `api/index.js`, `maxDuration` 30.
+- Storage: adapter lokal/Vercel Blob dipertahankan. `putImage()` kini menerima `kind` (`catalog`/`avatar`) lewat `blobAccess()`; @vercel/blob 0.27.x hanya mendukung `access: 'public'`, sehingga avatar **sengaja tetap public** dengan nama acak. Mode private ditolak dengan pesan jelas sampai SDK di-upgrade dan endpoint proxy ber-auth tersedia. Prosedur + skrip dry-run `scripts/migrate-images-to-blob.mjs` ditambahkan (tanpa hapus file, tanpa update DB, upload hanya dengan `--apply`).
+- Dokumen `docs/DEPLOYMENT_VERCEL.md` diperbarui dengan checklist env terpisah (backend rahasia vs frontend publik), pilihan koneksi TiDB sesuai paket, langkah Blob store, dan langkah deploy dua project.
+- Helper script TiDB (`verify-tidb-target.mjs`, `migrate-data-to-tidb.mjs`, `smoke-cloud-backend.mjs`) diaudit: tanpa kredensial hardcoded, tanpa PEM/dump, dan tidak menjalankan DDL/DML destruktif di luar impor yang sudah disetujui. Masih **untracked** (belum di-commit).
+
+**Hasil uji iterasi ini:** `npm install` backend/frontend sukses; `npm run build` frontend sukses (2203 modul); `node --check` 32 file backend lulus; `test:topsis` **36/36**, `test:snapshot` **479/479**; validasi `vercel.json` **8/8**; simulasi API/CORS produksi (service dummy) **7/7**; dry-run migrasi gambar tidak mengunggah apa pun; bundle `frontend/dist` bebas `localhost`/IP lokal/rahasia. Jumlah baris database lokal masih identik baseline.
+
+**Larangan iterasi ini dipatuhi:** tidak ada deployment, commit/push, perubahan data lokal/cloud, pengulangan migrasi, perubahan firewall TiDB, pembuatan Blob store, atau unggahan file.
+
+### 7.6b Finalisasi production-readiness — private Blob & audit (20 November 2026)
+
+**Prioritas 1 — private avatar:**
+- `@vercel/blob` di-upgrade `0.27.3` → **2.9.0** (GA private storage sejak 30 Juni 2026, minimal SDK 2.3). Dokumentasi SDK 2.9.0 diperiksa: `put/get/del/head`, kredensial OIDC vs token statis, `access`, `storeId`, `ifNoneMatch`, `useCache`, header `private, no-cache` + `nosniff`.
+- `src/utils/imageStorage.js`: kredensial per store (`CATALOG_BLOB_*`, `AVATAR_BLOB_*`, OIDC default di Vercel), `blobAccess()` (katalog public, avatar private), `putImage(kind)`, `getPrivateImage()`, `deleteImage()` memilih store/reference, helper deteksi URL, `avatarPublicPath()`. Fallback lokal tidak berubah.
+- `src/utils/publicUser.js`: URL `.private.blob.vercel-storage.com` diterjemahkan menjadi `/api/uploads/avatar/<id>`; URL publik/lokal tetap apa adanya.
+- `src/routes/uploads.js`: endpoint baru `GET /api/uploads/avatar` (self) dan `GET /api/uploads/avatar/:userId` (self/admin) dengan `requireAuth` + authZ, stream SDK, `Content-Type`, `nosniff`, `Cache-Control: private, no-cache`, `ETag`/`If-None-Match` → `304`, redirect aman untuk referensi publik. Respons upload avatar memakai nilai `publicUser()`, bukan URL privat mentah.
+- Frontend: `isAvatarProxy()` + `fetchAvatarBlob()` di `src/lib/api.js`; komponen `Avatar` memuat proxy lewat fetch ber-token menjadi object URL dengan cleanup (`<img>` tidak bisa mengirim header Authorization).
+
+**Prioritas 2 — migrasi gambar:**
+- Skrip baru read-only `scripts/audit-image-references.mjs` dijalankan terhadap TiDB Cloud (TLS CA + `verifyIdentity=true`, tanpa mencetak kredensial): `plants` 1 referensi `/uploads/...` (id 14, `ssss`), `users` 0 (4 avatar null), `consultations` 0. File asli `backend/uploads/img-1794023323076-756575.jpg` (27.282 byte) dipertahankan.
+- `scripts/migrate-images-to-blob.mjs`: dry-run default, `--apply` eksplisit, `--prefix=catalog|avatars`, kredensial + akses per store, peta `{ "/uploads/lama": "https://...blob..." }`. Tidak ada upload, hapus file, atau update DB pada iterasi ini.
+
+**Prioritas 3 — npm audit:**
+- Backend awal: 4 temuan (`@fastify/busboy` high + `undici` high + `@vercel/blob` moderate dari SDK 0.27.x; `nodemailer` high). Upgrade ke `@vercel/blob 2.9.0` + `nodemailer 10.6.0` (API `createTransport`/`sendMail` yang dipakai tidak berubah; `test:mailer` 10/10). Upgrade Blob memunculkan 4 temuan baru dari `zod 4.1.11` → diatasi dengan override same-major `zod ^4.6.6`. **Hasil akhir backend: 0 vulnerability**.
+- Frontend tetap 4 temuan (Vite/esbuild dev-only; React Router open redirect/SSR). Semua butuh upgrade major; sengaja ditunda agar kompatibilitas tidak dikorbankan. Rincian: `docs/DEPLOYMENT_VERCEL.md` §11. Tidak ada `npm audit fix --force`.
+
+**Prioritas 4/5 — TiDB & checklist:**
+- TLS CA + `DB_SSL_VERIFY_IDENTITY=true` dipertahankan; firewall/IP access list tidak disentuh. Rekomendasi user least-privilege (`panambas_app`, DML saja, bukan root) ditambahkan ke checklist.
+- `docs/DEPLOYMENT_VERCEL.md` diperbarui untuk dua project, dua Blob store (public/private), prefix env per store, urutan backend → frontend, `CLIENT_ORIGIN`/`VITE_API_URL`, dan pengujian API/CORS/login/OTP/avatar/katalog/konsultasi/TOPSIS/riwayat. `ROUTES.md`, `DATA_MODEL.md`, dan env contoh diselaraskan.
+
+**Hasil uji:** `npm audit` backend **0/0**; `npm run build` frontend **2203 modul** sukses; `node --check` 6 file berubah sukses; `test:topsis` **36/36**, `test:snapshot` **479/479**, `test:mailer` **10/10**, `test:storage` **19/19** (baru); simulasi produksi **7/7**; audit cloud **exit 0**; dry-run dua store sukses.
+
+**Larangan dipatuhi:** tidak ada deployment, pembuatan Blob store, upload file, perubahan data lokal/cloud, perubahan firewall, pengulangan migrasi, commit, atau push.
+
+### 7.17 Finalisasi deployment Vercel — 21 November 2026
+
+**A. OIDC & dua Blob store:**
+- Audit seluruh pemanggilan `@vercel/blob`: tiga di `src/utils/imageStorage.js` (put/get/del) dan satu di `scripts/migrate-images-to-blob.mjs` (dry-run/by `--apply`). Tidak ada pemanggilan SDK di frontend.
+- `blobCredentials(kind)` diperketat: bila `VERCEL_OIDC_TOKEN` / `<PREFIX>_VERCEL_OIDC_TOKEN` tersedia, **token statis tidak pernah dipakai**; katalog memakai `CATALOG_BLOB_STORE_ID`, avatar memakai `AVATAR_BLOB_STORE_ID`. Legacy `BLOB_STORE_ID` hanya fallback katalog bila store avatar tidak terhubung. OIDC tanpa store id menyebabkan `503`, bukan salah store.
+- Semua operasi SDK kini lewat `blobCall(kind, operation, payload)`: argumen memuat `storeId` sesuai tujuan, prefix objek `catalog/` atau `avatars/`, `access: public` untuk katalog dan `private` untuk avatar, tanpa opsi `token`/`oidcToken` eksplisit saat OIDC global tersedia.
+- `npm run test:storage` **41/41** (tambah 22 kasus isolasi store: put/get/del katalog vs avatar, penolakan store id kosong, penolakan legacy store id yang salah, dan fallback token statis hanya tanpa OIDC).
+- Skrip migrasi gambar menyamarkan semua nama token rahasia pada pesan error. Checklist variabel manual ada di `docs/DEPLOYMENT_VERCEL.md` §4.4.
+
+**B. Dependency:**
+- Backend: `npm audit` dan `npm audit --omit=dev` → **0 temuan** (`@vercel/blob 2.9.0`, `nodemailer 10.6.0`, override `zod ^4.6.6`).
+- Frontend sebelum: 4 temuan (Vite high, esbuild moderate, React Router 2 moderate). Sesudah: Vite **5.4.21 → 6.4.6**, esbuild **0.21.5 → 0.25.12** (via Vite), rentang React Router dom diperketat ke **^6.30.6** (terpasang 6.30.6). Sisa **2 moderate** pada React Router 6: perbaikan resmi hanya di major 7, dilarang oleh ruang lingkup; aplikasi tidak memakai SSR dan navigasi memakai path internal. Tidak ada `npm audit fix --force`.
+
+**C. Pengujian (21 November 2026):** `npm run build` frontend sukses (Vite 6.4.6, 2020 modul); `node --check` seluruh `.js`/`.mjs` backend sukses; `test:topsis` **36/36**, `test:snapshot` **479/479**, `test:storage` **41/41**, `test:mailer` **10/10**, simulasi API/CORS produksi **8/8** (`test:production`), audit nama env Vercel **77/77** (`audit:vercel-env`), audit bundle frontend **bersih** (15 file, tanpa localhost/rahasia/URL Blob privat). `test:auth`, `test:gmail`, UI test, seed, migrasi, dan DDL **sengaja tidak dijalankan**.
+
+**D. Dokumentasi:** `docs/DEPLOYMENT_VERCEL.md` diperbarui dengan prosedur dua store, prefix, koneksi ke backend, pemeriksaan OIDC/storeId, urutan deploy, pengujian pasca-deploy, dan dependency residual. Marker konflik lama pada dokumen ini dibersihkan tanpa menghapus informasi.
+
+**E. Git:** pemeriksaan `git status`, `git diff --check`, stage sumber/dokumen relevan, commit `Finalize Panambas Vercel production deployment`, dan push tanpa force dilakukan setelah seluruh pemeriksaan di atas lulus.
+
+**Larangan dipatuhi:** tidak ada Blob store, unggahan gambar, perubahan database lokal/cloud, DDL/migrasi, perubahan firewall TiDB, atau deployment Vercel.
 
 ### 7.7 Verifikasi ulang laptop rumah (8 November 2026)
 
@@ -490,7 +533,7 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 - [ ] Set `NODE_ENV=production` di host produksi (saat ini `development`).
 - [ ] Buat `JWT_SECRET` baru yang acak dan panjang (mis. 48 byte acak → hex) khusus produksi; jangan pakai nilai lokal.
 - [ ] Gunakan password database produksi yang berbeda dari lokal; batasi hak user DB ke schema `panambas_spk`.
-- [ ] Set `CLIENT_ORIGIN` ke origin frontend produksi (saat ini `http://localhost:5173`).
+- [ ] Set `CLIENT_ORIGIN` ke origin frontend produksi (bukan `http://localhost:5173`) di project Vercel backend.
 - [ ] Pastikan `backend/.env` tidak ikut repo/arsip (sudah di `.gitignore`, tidak terlacak) dan hanya `backend/.env.example` berisi placeholder.
 - [ ] Sajikan lewat HTTPS di belakang reverse proxy; aktifkan header keamanan (HSTS, `X-Content-Type-Options`, `X-Frame-Options`/CSP) di lapisan proxy.
 - [ ] Pindahkan folder `backend/uploads/` ke volume persisten/objek storage produksi; foto lama tidak ikut repo sehingga unggahan harus dipindah terpisah.
@@ -522,8 +565,8 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 ## 9. Batasan yang Diketahui
 
 - Registrasi pelanggan mandiri sudah tersedia; registrasi admin publik tetap tidak diizinkan.
-- Deployment internet publik **belum dijalankan**. Konfigurasi Vercel disiapkan, tetapi URL produksi, MySQL produksi/TLS, Vercel Blob, dan migrasi produksi belum diuji.
-- TiDB Cloud Starter `panambasprod01`: koneksi TLS/autentikasi dan `CREATE DATABASE IF NOT EXISTS panambas_spk` **sudah berhasil**. DDL create-only dan prosedur backup/migrasi sudah disiapkan (§7.15, `TIDB_MIGRATION.md`), tetapi DDL belum diterapkan dan data belum dipindahkan — menunggu persetujuan. Konfigurasi `.env` XAMPP tidak diubah.
+- Deployment internet publik **belum dijalankan**. Konfigurasi Vercel siap ditinjau; URL produksi, Blob store, dan SMTP nyata belum diuji.
+- TiDB Cloud Starter `panambasprod01`: koneksi TLS/autentikasi, DDL 11 tabel, impor 646 baris, dan verifikasi 29/29 **sudah selesai** (§7.16, `TIDB_MIGRATION.md` §8). Cutover aplikasi ke cloud belum dilakukan. Konfigurasi `.env` XAMPP tidak diubah.
 - Pengiriman email OTP nyata belum diuji karena kredensial Gmail App Password belum tersedia. Pengujian lokal memakai `MAIL_DEV_LOG=true` yang hanya menulis ke `backend/logs/mail-dev.log` (tidak aktif di produksi).
 - Pemeriksaan SMTP aman sudah tersedia: `npm run check:smtp` dan `GET /api/mail/health` (admin). Status saat ini: `dev-log`, SMTP belum terkonfigurasi; hasil `check:smtp` tidak membocorkan kredensial.
 - Bila Gmail menolak autentikasi, backend mengembalikan pesan aman yang menyarankan App Password; OTP tetap dihapus dan respons `forgot-password` tetap generik.
@@ -533,8 +576,8 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 - Ekspor CSV dibuat di browser, bukan endpoint server.
 - Bila total bobot kriteria diubah menjadi ≠ 100%, konsultasi sengaja ditolak `422` sampai admin merapikan bobot.
 - File `.env` berisi kredensial lokal; jangan dibagikan. Untuk produksi, ganti `JWT_SECRET`, password database, dan gunakan kredensial terpisah.
-- File unggahan lokal di `backend/uploads/` tidak persisten pada Vercel; produksi harus memakai `STORAGE_DRIVER=vercel-blob` atau penyimpanan objek lain.
-- Gambar tanaman tambahan yang berada di `backend/uploads/` perlu dipindahkan manual ke penyimpanan produksi bila tanaman tersebut dipakai.
+- File unggahan lokal di `backend/uploads/` tidak persisten pada Vercel; produksi wajib memakai `STORAGE_DRIVER=vercel-blob`. Referensi lama `/uploads/...` (termasuk gambar tanaman ID 14) perlu dimigrasikan manual ke Blob; sampai saat itu UI menampilkan placeholder, tanpa menghapus data tanaman.
+- Avatar produksi memakai Blob publik dengan nama acak karena `@vercel/blob` 0.27.x tidak mendukung private blob; opsi private memerlukan upgrade SDK + endpoint proxy ber-auth.
 
 ---
 

@@ -172,6 +172,8 @@ Contoh respons login:
 }
 ```
 
+Pada produksi dengan avatar privat, nilai `avatar` berubah menjadi `/api/uploads/avatar/2` (jalur proxy ber-auth), bukan URL Blob privat.
+
 ### 3.2 Tanaman — `/api/plants`
 
 | Method | Path | Akses | Keterangan |
@@ -367,14 +369,18 @@ Ekspor CSV dilakukan di browser dari data `/reports` (tidak ada endpoint CSV ter
 | --- | --- | --- | --- | --- |
 | `POST` | `/` | Login | `multipart/form-data`, field `image` | `201 { message, url, driver }` |
 | `POST` | `/avatar` | Login | `multipart/form-data`, field `image` | `201 { message, avatar, url, driver, user }` |
+| `GET` | `/avatar` | Login | — | `200` stream gambar (self) atau `404` |
+| `GET` | `/avatar/:userId` | Login + self/admin | — | `200` stream gambar, `401`/`403`/`404` |
 | `DELETE` | `/avatar` | Login | — | `200 { message, avatar: null, driver, user }` |
 
 - Hanya JPEG, PNG, dan WebP; tipe **diverifikasi dari signature byte file**, bukan dari nama atau header klien. Ekstensi diturunkan dari tipe hasil deteksi; nama file asli diabaikan.
 - Maksimal **2 MB**; field harus bernama `image` dan hanya satu file.
 - Nama file dibuat acak dan aman (`img-...` / `avatar-<userId>-...`); path traversal tidak mungkin karena nama pengguna tidak dipakai.
-- Driver penyimpanan: `local` (`backend/uploads/`, disajikan pada `/uploads/<filename>`) atau `vercel-blob` bila `STORAGE_DRIVER=vercel-blob` dan `BLOB_READ_WRITE_TOKEN` tersedia.
+- Driver penyimpanan: `local` (`backend/uploads/`, disajikan pada `/uploads/<filename>`) atau `vercel-blob` bila `STORAGE_DRIVER=vercel-blob`. Katalog memakai store public; avatar memakai store private (`@vercel/blob >= 2.3`).
+- Avatar privat **tidak** dikembalikan sebagai URL Blob mentah. `publicUser()` menggantinya dengan `/api/uploads/avatar/<userId>`; endpoint tersebut memeriksa JWT lalu meng-stream blob dengan `get(..., { access: 'private' })`. Header: `Content-Type`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-cache`, `ETag` (`If-None-Match` → `304`).
+- Avatar publik/path lokal lama tetap dikembalikan apa adanya atau di-redirect oleh endpoint proxy, sehingga kompatibel mundur.
 - Avatar lama dihapus **setelah** referensi database berhasil diperbarui. Kegagalan hapus file lama hanya dicatat sebagai peringatan dan tidak membatalkan perubahan.
-- Respons `400` untuk file kosong/format salah/terlalu besar; `401` tanpa token.
+- Respons `400` untuk file kosong/format salah/terlalu besar; `401` tanpa token; `403` bila akun non-admin meminta avatar akun lain.
 
 ### 3.9 Kesehatan SMTP — `/api/mail`
 

@@ -1,9 +1,12 @@
 export const TOKEN_KEY = 'panambas_token';
 export const USER_KEY = 'panambas_user';
 
-// Frontend dan API dapat berada pada origin berbeda (mis. Vercel + Vercel
-// Functions). Nilai kosong berarti satu origin seperti pada server lokal.
-const rawBase = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+// Frontend dan API dapat berada pada origin berbeda (mis. dua project Vercel).
+// VITE_API_URL adalah nama kanonik; VITE_API_BASE_URL tetap didukung agar
+// konfigurasi lama/local tidak perlu diubah. Nilai kosong berarti satu origin.
+const rawBase = String(import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '')
+  .trim()
+  .replace(/\/+$/, '');
 export const API_BASE_URL = rawBase;
 
 /** Ubah referensi gambar relatif (/uploads/...) menjadi URL yang dapat dimuat. */
@@ -13,6 +16,22 @@ export function assetUrl(value) {
   if (/^(https?:)?\/\//i.test(url) || url.startsWith('data:') || url.startsWith('blob:')) return url;
   if (url.startsWith('/') && API_BASE_URL) return `${API_BASE_URL}${url}`;
   return url;
+}
+
+/** Avatar privat hanya tersedia lewat endpoint aplikasi yang memeriksa auth. */
+export function isAvatarProxy(value) {
+  return /^\/api\/uploads\/avatar(?:\/|$)/.test(String(value || '').trim());
+}
+
+/** Ambil avatar privat sebagai Blob dengan bearer token, lalu ubah jadi object URL. */
+export async function fetchAvatarBlob(path) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: 'omit',
+  });
+  if (!response.ok) throw new Error('Avatar tidak tersedia.');
+  return response.blob();
 }
 
 export async function apiRequest(path, { method = 'GET', body, headers = {}, isForm = false } = {}) {

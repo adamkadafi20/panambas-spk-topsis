@@ -13,15 +13,21 @@
     "test:topsis": "node test/topsis.mjs",
     "test:snapshot": "node test/snapshot-detail.mjs",
     "test:mailer": "node test/mailer.mjs",
+    "test:storage": "node test/storage.mjs",
+    "test:production": "node test/production-simulation.mjs",
     "check:smtp": "node scripts/check-smtp.mjs",
     "check:tidb-cloud": "node scripts/check-tidb-cloud.mjs",
     "prepare:tidb-cloud-db": "node scripts/check-tidb-cloud.mjs --create-db",
     "audit:tidb-schema": "node scripts/audit-tidb-schema.mjs",
+    "audit:vercel-env": "node scripts/audit-vercel-env.mjs",
     "apply:tidb-ddl": "node scripts/apply-tidb-ddl.mjs",
     "test:gmail": "node scripts/test-gmail-otp.mjs"
   },
+  "overrides": {
+    "zod": "^4.6.6"
+  },
   "dependencies": {
-    "@vercel/blob": "^0.27.3",
+    "@vercel/blob": "^2.9.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -29,6 +35,6 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
     "mysql2": "^3.11.0",
-    "nodemailer": "^6.10.1"
+    "nodemailer": "^10.6.0"
   }
 }
