@@ -2,10 +2,19 @@ import jwt from 'jsonwebtoken';
 import { query } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
-const secret = process.env.JWT_SECRET;
-
-if (!secret) {
-  throw new Error('JWT_SECRET wajib diisi melalui environment variable.');
+/**
+ * Secret diambil saat dipakai, bukan saat modul di-import.
+ * Di serverless, throw saat import menyebabkan FUNCTION_INVOCATION_FAILED;
+ * dengan ini konfigurasi yang hilang menjadi JSON 500 yang terkontrol.
+ */
+function getJwtSecret() {
+  const secret = String(process.env.JWT_SECRET || '');
+  if (!secret) {
+    const error = new Error('JWT_SECRET wajib diisi melalui environment variable.');
+    error.status = 500;
+    throw error;
+  }
+  return secret;
 }
 
 export function signToken(user) {
@@ -15,7 +24,7 @@ export function signToken(user) {
       role: user.role,
       tokenVersion: Number(user.token_version ?? user.tokenVersion ?? 0),
     },
-    secret,
+    getJwtSecret(),
     { expiresIn: '7d' }
   );
 }
@@ -26,6 +35,8 @@ export const requireAuth = asyncHandler(async (req, res, next) => {
   if (!token) {
     return res.status(401).json({ message: 'Sesi tidak ditemukan. Silakan login kembali.' });
   }
+  // asyncHandler meneruskan error ke errorHandler bila secret belum di-set.
+  const secret = getJwtSecret();
   try {
     const payload = jwt.verify(token, secret);
     const users = await query(

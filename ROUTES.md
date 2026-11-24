@@ -114,13 +114,13 @@ Error:
 
 ### 2.3 Health check
 
-`GET /api/health` — publik.
+`GET /api/health` — publik. Di Vercel, `GET /` mengembalikan payload yang sama.
 
 ```json
-{ "status": "ok", "database": "connected", "time": "2026-11-03T09:00:00.000Z" }
+{ "status": "ok", "database": "connected", "db": "connected", "time": "2026-11-03T09:00:00.000Z" }
 ```
 
-Jika database putus: `500` + `{ "status": "error", "database": "disconnected" }`.
+Field `db` adalah alias `database` untuk alat monitoring. Jika database putus: `500` + `{ "status": "error", "database": "disconnected", "db": "disconnected", "time": "..." }`.
 
 ---
 

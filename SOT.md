@@ -209,7 +209,7 @@ Alasan dibuat dari kriteria dengan skor kecocokan ≥ 4, diurutkan menurun, maks
 
 - **Responsif:** 360px–1920px; sidebar menjadi drawer di mobile; tanpa overflow horizontal.
 - **Kinerja:** build produksi tanpa peringatan >500 kB setelah code splitting; API query terindeks; halaman data master < 1 detik pada data seed.
-- **Keamanan:** bcrypt (10 salt rounds), JWT 7 hari dengan secret dari `JWT_SECRET` dan `tokenVersion`, guard role di dua lapis, validasi input server-side, SQL parameterized, CORS dibatasi melalui `CLIENT_ORIGIN` (fallback terbuka hanya untuk pengembangan lokal), OTP hashed dengan rate limit, dan validasi signature unggahan.
+- **Keamanan:** bcrypt (10 salt rounds), JWT 7 hari dengan secret dari `JWT_SECRET` dan `tokenVersion`, guard role di dua lapis, validasi input server-side, SQL parameterized, CORS dibatasi melalui `CORS_ORIGIN` (alias `CLIENT_ORIGIN`; fallback terbuka hanya untuk pengembangan lokal), OTP hashed dengan rate limit, dan validasi signature unggahan.
 - **Privasi:** OTP dan reset token tidak pernah dikembalikan ke klien; respons lupa password generik; hash password tidak pernah masuk respons atau log.
 - **Aksesibilitas:** label form, `aria-label` ikon tombol, fokus terlihat, kontras teks utama, modal dapat ditutup Escape.
 - **Bahasa:** antarmuka Bahasa Indonesia; format Rupiah `id-ID`; tanggal `id-ID`.

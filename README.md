@@ -230,18 +230,22 @@ npm run migrate   # NON-DESTRUKTIF: menerapkan migrasi yang belum ada
 
 | Variabel | Wajib | Keterangan |
 | --- | --- | --- |
-| `DB_HOST` | Ya | Host MySQL, default `127.0.0.1` |
-| `DB_PORT` | Ya | Port MySQL, default `3306` |
+| `DB_HOST` | Ya | Host MySQL/MariaDB/cloud; wajib dari environment, tanpa default hardcoded |
+| `DB_PORT` | Ya | Port MySQL, mis. `3306` lokal / `4000` TiDB Cloud |
 | `DB_USER` | Ya | User database |
 | `DB_PASSWORD` | Ya | Password database (jangan di-commit) |
-| `DB_NAME` | Ya | Nama database, default `panambas_spk` |
+| `DB_NAME` | Ya | Nama database, mis. `panambas_spk` |
 | `DB_SSL` | Produksi | `true` untuk koneksi TLS ke MySQL terkelola |
-| `DB_SSL_REJECT_UNAUTHORIZED` | Produksi | Set `false` hanya bila penyedia memakai certificate self-signed |
-| `PORT` | Tidak | Port API, default `4000` |
-| `JWT_SECRET` | Ya saat produksi | Secret penandatangan JWT; wajib diisi pada `NODE_ENV=production` |
-| `CLIENT_ORIGIN` | Produksi | Origin frontend yang diizinkan, pisahkan dengan koma bila lebih dari satu |
-| `NODE_ENV` | Produksi | Set `production` agar `JWT_SECRET` wajib tersedia |
-| `STORAGE_DRIVER` | Produksi | `local` (default) atau `vercel-blob` |
+| `DB_SSL_REJECT_UNAUTHORIZED` | Produksi | `false` hanya bila penyedia memakai certificate self-signed |
+| `DB_SSL_CA` | Produksi | PEM CA inline, bukan path file di Vercel |
+| `DB_SSL_VERIFY_IDENTITY` | Produksi | `true` untuk verifikasi hostname |
+| `DB_POOL_LIMIT` | Disarankan | `3` di Vercel; default 10 lokal |
+| `PORT` | Tidak | Port API lokal, default `4000` (diabaikan Vercel) |
+| `JWT_SECRET` | Ya | Secret penandatangan JWT; wajib diisi di semua lingkungan |
+| `CORS_ORIGIN` | Produksi | Origin frontend yang diizinkan (alias `CLIENT_ORIGIN`), pisahkan dengan koma |
+| `CLIENT_ORIGIN` | Produksi | Nama lama untuk origin yang diizinkan; tetap didukung |
+| `NODE_ENV` | Produksi | Set `production` di Vercel |
+| `STORAGE_DRIVER` | Produksi | `vercel-blob` di Vercel; `local` hanya untuk lokal |
 | `CATALOG_BLOB_STORE_ID` / `AVATAR_BLOB_STORE_ID` | Produksi | Id dua store Blob (public untuk katalog, private untuk avatar); OIDC di Vercel |
 | `CATALOG_BLOB_READ_WRITE_TOKEN` / `AVATAR_BLOB_READ_WRITE_TOKEN` | Alternatif | Token statis per store bila tidak memakai OIDC; keduanya wajib berbeda |
 | `BLOB_READ_WRITE_TOKEN` | Kompatibilitas | Fallback katalog saja; jangan dipakai untuk avatar |

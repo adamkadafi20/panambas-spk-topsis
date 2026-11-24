@@ -9,8 +9,8 @@ Dokumen ini mencatat **urutan implementasi, status aktual, bukti pengujian, dan 
 | Selesai fitur inti | 6 November 2026 |
 | Finalisasi keamanan & deployment | 17 November 2026 |
 | Lokasi | `C:\xampp\htdocs\panambas` |
-| Status | **Fitur inti & finalisasi selesai** (12/12 modul; auth 60/60, TOPSIS 36/36, API 27/27, UI 26/26, auth UI 24/24; storage 41/41) |
-| Pembaruan terakhir | 21 November 2026 — audit OIDC dua Blob store, patch dependency Vite/esbuild, regressi production-readiness, finalisasi deployment |
+| Status | **Fitur inti & finalisasi selesai** (12/12 modul; auth 60/60, TOPSIS 36/36, API 27/27, UI 26/26, auth UI 24/24; storage 41/41; hardening serverless Vercel 24/11) |
+| Pembaruan terakhir | 24 November 2026 — hardening serverless: env-driven DB, JWT lazy, alias `CORS_ORIGIN`, health `db`, rewrite `/(.*)`, guard upload lokal |
 
 ---
 
@@ -483,6 +483,20 @@ Koneksi TLS dan database `panambas_spk` sudah tersedia di cloud (TiDB v8.5.3 ser
 
 **Larangan dipatuhi:** tidak ada Blob store, unggahan gambar, perubahan database lokal/cloud, DDL/migrasi, perubahan firewall TiDB, atau deployment Vercel.
 
+### 7.18 Hardening serverless Vercel — 24 November 2026
+
+- `backend/vercel.json`: rewrite `/(.*)` → `/api/index.js` (`maxDuration` 30, memory 1024 MB), sehingga root dan seluruh `/api/*` masuk ke Express app yang sama.
+- `backend/src/app.js`: CORS menerima `CORS_ORIGIN` (alias `CLIENT_ORIGIN`) dan preflight tetap ditangani `cors()`; health `/api/health` menyertakan `db` sebagai alias `database`; root `/` hanya didaftarkan saat `VERCEL`/`VERCEL_ENV` agar tidak bentrok dengan static/SPA lokal.
+- `backend/src/config/db.js`: kredensial murni dari environment (tanpa default host/user/database hardcoded), pool limit default 3 di Vercel / 10 lokal lewat `DB_POOL_LIMIT`, PEM CA inline didahulukan, kegagalan membaca path CA dan mismatch flag TLS tidak lagi melempar error saat import.
+- `backend/src/middleware/auth.js`: `JWT_SECRET` diambil lazily saat dipakai, bukan saat import. Env yang hilang menghasilkan JSON 500 terkontrol alih-alih `FUNCTION_INVOCATION_FAILED`. Mekanisme JWT, `requireAuth`, dan `requireRole` tidak berubah.
+- `backend/src/utils/imageStorage.js`: `putImage()` menolak driver `local` di Vercel dengan `503` eksplisit karena filesystem serverless read-only; perilaku lokal tidak berubah.
+- `backend/src/server.js`: `app.listen()` diguard `VERCEL`; log tidak lagi memakai fallback host hardcoded.
+- Dokumen diselaraskan: `SOT.md`, `ROUTES.md`, `README.md`, `docs/DEPLOYMENT_VERCEL.md`, `backend/.env.example`, dan checklist §7.9.
+- **Hasil uji:** `node --check` 6 file sukses; `vercel.json` valid JSON; `test:topsis` 36/36, `test:storage` 41/41, `test:mailer` 10/10, `test:production` 8/8, `audit:vercel-env` 77/77; build frontend 2020 modul sukses; isolasi serverless 3/3 (root health + alias CORS + tidak bentrok dengan lokal).
+- **Risiko tersisa:** deployment belum dijalankan. Environment Variables Production harus terisi benar (khususnya `JWT_SECRET`, `DB_SSL_CA` PEM inline, `STORAGE_DRIVER=vercel-blob`) sebelum function diakses.
+
+**Larangan dipatuhi:** tidak ada perubahan query, TOPSIS, atau logika bisnis; tidak ada migrasi/DDL, penghapusan data, install dependency, deployment, atau penampilan nilai rahasia.
+
 ### 7.7 Verifikasi ulang laptop rumah (8 November 2026)
 
 Pekerjaan dilanjutkan dari komputer kantor tanpa reset database. Perintah `seed`/`DROP`/`TRUNCATE` **tidak dijalankan**. Jumlah baris diukur langsung dari `panambas_spk` sebelum dan sesudah pengujian:
@@ -533,7 +547,7 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 - [ ] Set `NODE_ENV=production` di host produksi (saat ini `development`).
 - [ ] Buat `JWT_SECRET` baru yang acak dan panjang (mis. 48 byte acak → hex) khusus produksi; jangan pakai nilai lokal.
 - [ ] Gunakan password database produksi yang berbeda dari lokal; batasi hak user DB ke schema `panambas_spk`.
-- [ ] Set `CLIENT_ORIGIN` ke origin frontend produksi (bukan `http://localhost:5173`) di project Vercel backend.
+- [ ] Set `CORS_ORIGIN` (atau alias lama `CLIENT_ORIGIN`) ke origin frontend produksi (bukan `http://localhost:5173`) di project Vercel backend.
 - [ ] Pastikan `backend/.env` tidak ikut repo/arsip (sudah di `.gitignore`, tidak terlacak) dan hanya `backend/.env.example` berisi placeholder.
 - [ ] Sajikan lewat HTTPS di belakang reverse proxy; aktifkan header keamanan (HSTS, `X-Content-Type-Options`, `X-Frame-Options`/CSP) di lapisan proxy.
 - [ ] Pindahkan folder `backend/uploads/` ke volume persisten/objek storage produksi; foto lama tidak ikut repo sehingga unggahan harus dipindah terpisah.

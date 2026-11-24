@@ -7,7 +7,7 @@
  */
 import express from 'express';
 import cors from 'cors';
-import { pool } from './config/db.js';
+import { pingDatabase } from './config/db.js';
 import { notFound, errorHandler } from './middleware/error.js';
 // Catatan urutan: hanya 404 untuk prefix /api yang didaftarkan di sini agar
 // server lokal masih dapat menyajikan frontend setelah modul ini dimuat.
@@ -34,13 +34,13 @@ if (trustProxyRaw) {
   app.set('trust proxy', 1);
 }
 
-const configuredOrigins = String(process.env.CLIENT_ORIGIN || '')
+const configuredOrigins = String(process.env.CORS_ORIGIN || process.env.CLIENT_ORIGIN || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
 
-// Produksi: hanya origin yang terdaftar di CLIENT_ORIGIN. Bila variabel tidak
-// diisi, CORS lintas-origin ditolak (frontend tetap aman karena satu origin).
+// Produksi: hanya origin yang terdaftar di CORS_ORIGIN / CLIENT_ORIGIN. Bila
+// variabel tidak diisi, CORS lintas-origin ditolak (frontend tetap aman).
 // Pengembangan lokal tetap mengizinkan Vite secara default.
 const allowedOrigins = configuredOrigins.length
   ? configuredOrigins
@@ -52,14 +52,32 @@ app.disable('x-powered-by');
 app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
 app.use(express.json({ limit: '6mb' }));
 
-app.get('/api/health', async (req, res) => {
+async function healthHandler(req, res) {
   try {
-    await pool.query('SELECT 1');
-    res.json({ status: 'ok', database: 'connected', time: new Date().toISOString() });
+    await pingDatabase();
+    return res.json({
+      status: 'ok',
+      database: 'connected',
+      db: 'connected',
+      time: new Date().toISOString(),
+    });
   } catch (error) {
-    res.status(500).json({ status: 'error', database: 'disconnected' });
+    return res.status(500).json({
+      status: 'error',
+      database: 'disconnected',
+      db: 'disconnected',
+      time: new Date().toISOString(),
+    });
   }
-});
+}
+
+app.get('/api/health', healthHandler);
+
+// Di Vercel seluruh path di-rewrite ke function ini. Sediakan health di root.
+// Guard VERCEL mencegah bentrok dengan static/SPA fallback di server lokal.
+if (process.env.VERCEL || process.env.VERCEL_ENV) {
+  app.get('/', healthHandler);
+}
 
 app.use('/api/auth', passwordResetRoutes);
 app.use('/api/auth', authRoutes);

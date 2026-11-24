@@ -92,6 +92,7 @@ Isi di **Vercel → Project → Settings → Environment Variables → Productio
 | `NODE_ENV` | Ya | `production` | Mengaktifkan CORS ketat + trust proxy default |
 | `JWT_SECRET` | Ya | string acak ≥ 32 karakter | Buat khusus produksi; jangan pakai lokal |
 | `CLIENT_ORIGIN` | Ya | `https://<web>.vercel.app` | Bisa beberapa origin, dipisah koma; tanpanya CORS lintas-origin ditolak |
+| `CORS_ORIGIN` | Tidak | `https://<web>.vercel.app` | Alias `CLIENT_ORIGIN`; cukup isi salah satu, prioritas `CORS_ORIGIN` |
 | `TRUST_PROXY` | Tidak | `1` / `true` / `false` | Kosong = otomatis aktif (`1`) di production; untuk `req.ip` rate limit OTP |
 | `DB_HOST` | Ya | host TiDB Cloud | |
 | `DB_PORT` | Ya | `4000` | |
@@ -258,9 +259,9 @@ node scripts/migrate-images-to-blob.mjs --apply --prefix=catalog   # HANYA setel
 
 1. Vercel → **Add New... → Project** → pilih repository → **Root Directory: `backend`**.
 2. Framework preset **Other**; build command kosong; output directory kosong.
-3. `backend/vercel.json` sudah mengarahkan `/api/(.*)` ke `api/index.js` (`maxDuration` 30, memory 1024 MB).
+3. `backend/vercel.json` mengarahkan `/(.*)` ke `api/index.js` (`maxDuration` 30, memory 1024 MB), sehingga `GET /` dan seluruh `/api/*` masuk ke Express app yang sama.
 4. Isi semua variabel §4.1 pada **Production** (dan Preview bila diperlukan).
-5. Deploy. Uji `GET https://<api>.vercel.app/api/health` → `{"status":"ok","database":"connected",...}`.
+5. Deploy. Uji `GET https://<api>.vercel.app/api/health` → `{"status":"ok","database":"connected","db":"connected",...}`; `GET https://<api>.vercel.app/` mengembalikan payload yang sama.
 6. Uji `GET /api/plants` dan `GET /api/criteria` (baca saja) sebelum mengarahkan frontend.
 
 ### 6.2 Frontend
@@ -275,7 +276,8 @@ node scripts/migrate-images-to-blob.mjs --apply --prefix=catalog   # HANYA setel
 
 ### 6.3 Catatan penting
 
-- Jangan pakai `*` untuk `CLIENT_ORIGIN`.
+- Jangan pakai `*` untuk `CORS_ORIGIN` / `CLIENT_ORIGIN`.
+- Unggahan gambar wajib memakai `STORAGE_DRIVER=vercel-blob`. Bila tidak dikonfigurasi di Vercel, `POST /api/uploads` ditolak dengan `503` dan pesan eksplisit (filesystem serverless bersifat read-only).
 - Build frontend tidak memuat kredensial backend; audit bundle dengan mencari `localhost`, `127.0.0.1`, dan nama variabel rahasia.
 - `maxDuration` 30 detik cukup untuk OTP/SMTP; bila SMTP lambat, pertimbangkan penyesuaian terpisah.
 
@@ -283,7 +285,7 @@ node scripts/migrate-images-to-blob.mjs --apply --prefix=catalog   # HANYA setel
 
 **Urutan wajib:** backend terlebih dahulu, lalu frontend, lalu perbarui `CLIENT_ORIGIN` dan redeploy backend (§6.1–6.2). Jangan deploy frontend sebelum `/api/health` backend lulus.
 
-1. Backend: `GET https://<api>.vercel.app/api/health` → `200` dan `database: "connected"`; `GET /api/plants` dan `/api/criteria` → `200` dengan 8 kriteria/100%.
+1. Backend: `GET https://<api>.vercel.app/api/health` → `200` dengan `database: "connected"` dan `db: "connected"`; `GET /` → payload health yang sama; `GET /api/plants` dan `/api/criteria` → `200` dengan 8 kriteria/100%.
 2. CORS: dari origin frontend produksi, request `/api/health` harus memiliki header `Access-Control-Allow-Origin` yang sesuai; origin asing tidak boleh memilikinya (lihat `npm run test:production` untuk simulasi lokal).
 3. Frontend: buka `https://<web>.vercel.app`, login admin & pelanggan, refresh `/app/katalog`, `/app/hasil/:id`, dan `/admin/analitik` — SPA rewrite harus menahan refresh tanpa 404.
 4. Katalog: kartu tanaman menampil foto public store (yang sudah dimigrasikan). Referensi `/uploads/...` yang belum dimigrasikan sengaja menampilkan placeholder.

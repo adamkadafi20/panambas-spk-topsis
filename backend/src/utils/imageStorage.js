@@ -245,6 +245,14 @@ export async function putImage(buffer, { mime, ext, prefix = 'img', kind = 'cata
     throw error;
   }
 
+  // Filesystem Vercel bersifat read-only: jangan mencoba mkdir/write saat
+  // STORAGE_DRIVER tidak dikonfigurasi. Beri 503 yang jelas, bukan crash 500.
+  if (process.env.VERCEL || process.env.VERCEL_ENV) {
+    const error = new Error('Penyimpanan lokal tidak tersedia di Vercel. Atur STORAGE_DRIVER=vercel-blob.');
+    error.status = 503;
+    throw error;
+  }
+
   fs.mkdirSync(uploadDir, { recursive: true });
   const target = path.join(uploadDir, filename);
   await fs.promises.writeFile(target, buffer, { flag: 'wx' });
