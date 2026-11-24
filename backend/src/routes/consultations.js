@@ -15,30 +15,92 @@ const ENUMS = {
   experience: ['beginner', 'intermediate', 'expert'],
 };
 
+const MAX_BUDGET = 4294967295; // INT UNSIGNED
+const MAX_PHOTO_LENGTH = 255; // VARCHAR(255)
+const MAX_LIMIT = 200;
+
+function parseBooleanField(value) {
+  if (value === undefined) return { valid: true, value: 0 };
+  if (typeof value === 'boolean') return { valid: true, value: value ? 1 : 0 };
+  if (typeof value === 'number') {
+    return value === 1 || value === 0
+      ? { valid: true, value }
+      : { valid: false, value: 0 };
+  }
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') return { valid: true, value: 1 };
+    if (normalized === 'false' || normalized === '0') return { valid: true, value: 0 };
+  }
+  return { valid: false, value: 0 };
+}
+
+function providedNumber(value) {
+  if (value === undefined || value === null || value === '') return NaN;
+  if (typeof value !== 'number' && typeof value !== 'string') return NaN;
+  return Number(value);
+}
+
+function escapeLike(value) {
+  return String(value).replace(/[!%_]/g, (character) => `!${character}`);
+}
+
+function parseLimit(value) {
+  if (value === undefined || String(value).trim() === '') return { valid: true, value: 100 };
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return { valid: false, value: 100 };
+  return { valid: true, value: Math.min(parsed, MAX_LIMIT) };
+}
+
+async function withTransaction(work) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await work(connection);
+    await connection.commit();
+    return result;
+  } catch (error) {
+    try {
+      await connection.rollback();
+    } catch {
+      // Gagal rollback tidak boleh menutupi error asli untuk error handler.
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 function validate(body) {
-  const errors = [];
+  const source = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const petOwner = parseBooleanField(source.petOwner);
   const data = {
-    light: body.light,
-    temperature: Number(body.temperature),
-    humidity: body.humidity,
-    area: body.area,
-    water: body.water,
-    experience: body.experience,
-    budget: Number(body.budget),
-    petOwner: body.petOwner ? 1 : 0,
-    notes: String(body.notes || '').trim(),
-    photo: String(body.photo || '').trim() || null,
+    light: source.light,
+    temperature: providedNumber(source.temperature),
+    humidity: source.humidity,
+    area: source.area,
+    water: source.water,
+    experience: source.experience,
+    budget: providedNumber(source.budget),
+    petOwner: petOwner.value,
+    notes: String(source.notes ?? '').trim(),
+    photo: String(source.photo ?? '').trim() || null,
   };
+  const errors = [];
   for (const [field, options] of Object.entries(ENUMS)) {
     if (!options.includes(data[field])) errors.push(`Pilihan ${field} tidak valid.`);
   }
-  if (!Number.isFinite(data.temperature) || data.temperature < 10 || data.temperature > 45) {
+  if (!Number.isInteger(data.temperature) || data.temperature < 10 || data.temperature > 45) {
     errors.push('Suhu ruangan harus antara 10°C dan 45°C.');
   }
-  if (!Number.isFinite(data.budget) || data.budget < 10000) {
-    errors.push('Anggaran minimal Rp 10.000.');
+  if (!Number.isInteger(data.budget) || data.budget < 10000 || data.budget > MAX_BUDGET) {
+    errors.push(`Anggaran harus bilangan bulat antara 10000 dan ${MAX_BUDGET}.`);
   }
+  if (!petOwner.valid) errors.push('Nilai petOwner harus true/false, 1/0, atau "true"/"false".');
   if (data.notes.length > 1000) errors.push('Catatan maksimal 1000 karakter.');
+  if (data.photo && data.photo.length > MAX_PHOTO_LENGTH) {
+    errors.push(`Foto maksimal ${MAX_PHOTO_LENGTH} karakter.`);
+  }
   return { errors, data };
 }
 
@@ -90,40 +152,38 @@ router.post('/', asyncHandler(async (req, res) => {
     });
   }
 
-  const connection = await pool.getConnection();
-  let consultationId;
-  try {
-    await connection.beginTransaction();
-    const snapshot = {
-      method: 'TOPSIS',
-      criteria: result.criteria,
-      idealPositive: result.idealPositive,
-      idealNegative: result.idealNegative,
-      denominators: result.denominators,
-      normalization: result.normalization,
-      decisionScore: result.decisionScore,
-      tieBreak: result.tieBreak,
-      totalWeight: result.totalWeight,
-      excluded: result.excluded,
-      rows: result.rows.map((row) => ({
-        plantId: row.plantId,
-        plantName: row.plant.name,
-        price: row.plant.price,
-        base: row.base,
-        compat: row.compat,
-        values: row.values,
-        normalized: row.normalized,
-        weighted: row.weighted,
-        distance: row.distance,
-        dPlus: row.dPlus,
-        dMinus: row.dMinus,
-        preference: row.preference,
-        rank: row.rank,
-        reasons: row.reasons.map((reason) => reason.text),
-      })),
-      calculatedAt: result.calculatedAt,
-    };
+  const snapshot = {
+    method: 'TOPSIS',
+    criteria: result.criteria,
+    idealPositive: result.idealPositive,
+    idealNegative: result.idealNegative,
+    denominators: result.denominators,
+    normalization: result.normalization,
+    decisionScore: result.decisionScore,
+    tieBreak: result.tieBreak,
+    totalWeight: result.totalWeight,
+    excluded: result.excluded,
+    rows: result.rows.map((row) => ({
+      plantId: row.plantId,
+      plantName: row.plant.name,
+      price: row.plant.price,
+      base: row.base,
+      compat: row.compat,
+      values: row.values,
+      normalized: row.normalized,
+      weighted: row.weighted,
+      distance: row.distance,
+      dPlus: row.dPlus,
+      dMinus: row.dMinus,
+      preference: row.preference,
+      rank: row.rank,
+      reasons: row.reasons.map((reason) => reason.text),
+    })),
+    calculatedAt: result.calculatedAt,
+  };
 
+  let consultationId;
+  await withTransaction(async (connection) => {
     const [insert] = await connection.execute(
       `INSERT INTO consultations
        (user_id, light, temperature, humidity, area, water, experience, budget, pet_owner, notes, photo,
@@ -145,13 +205,7 @@ router.post('/', asyncHandler(async (req, res) => {
       'INSERT INTO activity_logs (user_id, type, message) VALUES (?, ?, ?)',
       [req.user.id, 'consultation', `${req.user.name} menyelesaikan konsultasi tanaman`]
     );
-    await connection.commit();
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
+  });
 
   const [consultation] = await query(
     `SELECT ${CONSULTATION_FIELDS} FROM consultations c JOIN users u ON u.id = c.user_id WHERE c.id = ?`,
@@ -173,10 +227,14 @@ router.get('/', asyncHandler(async (req, res) => {
     params.push(req.user.id);
   }
   if (req.query.q) {
-    where.push('(u.name LIKE ? OR c.notes LIKE ?)');
-    params.push(`%${req.query.q}%`, `%${req.query.q}%`);
+    where.push("(u.name LIKE ? ESCAPE '!' OR c.notes LIKE ? ESCAPE '!')");
+    const term = `%${escapeLike(req.query.q)}%`;
+    params.push(term, term);
   }
-  const limit = Math.min(Number(req.query.limit) || 100, 200);
+  const limit = parseLimit(req.query.limit);
+  if (!limit.valid) {
+    return res.status(400).json({ message: 'Limit harus bilangan bulat positif.' });
+  }
 
   const rows = await query(
     `SELECT ${CONSULTATION_FIELDS},
@@ -188,24 +246,37 @@ router.get('/', asyncHandler(async (req, res) => {
         ORDER BY r.rank_no ASC LIMIT 1) AS topScore
      FROM consultations c JOIN users u ON u.id = c.user_id
      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-     ORDER BY c.created_at DESC LIMIT ${limit}`,
-    params
+     ORDER BY c.created_at DESC LIMIT ?`,
+    [...params, limit.value]
   );
   res.json({ consultations: rows });
 }));
 
 router.get('/:id', asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ message: 'ID konsultasi tidak valid.' });
+  }
+
+  const isAdmin = req.user.role === 'admin';
+  // Kepemilikan ditekan ke SQL: data/calculation konsultasi orang lain tidak pernah dimuat.
   const rows = await query(
     `SELECT ${CONSULTATION_FIELDS}, c.calculation FROM consultations c
-     JOIN users u ON u.id = c.user_id WHERE c.id = ?`,
-    [id]
+     JOIN users u ON u.id = c.user_id
+     WHERE c.id = ?${isAdmin ? '' : ' AND c.user_id = ?'}`,
+    isAdmin ? [id] : [id, req.user.id]
   );
-  if (!rows.length) return res.status(404).json({ message: 'Riwayat konsultasi tidak ditemukan.' });
-  const consultation = rows[0];
-  if (req.user.role !== 'admin' && consultation.userId !== req.user.id) {
-    return res.status(403).json({ message: 'Anda tidak memiliki akses ke konsultasi ini.' });
+  if (!rows.length) {
+    if (!isAdmin) {
+      // Cek murah hanya pada jalur gagal untuk membedakan 403 (ada, bukan milik) dan 404.
+      const existing = await query('SELECT id FROM consultations WHERE id = ?', [id]);
+      if (existing.length) {
+        return res.status(403).json({ message: 'Anda tidak memiliki akses ke konsultasi ini.' });
+      }
+    }
+    return res.status(404).json({ message: 'Riwayat konsultasi tidak ditemukan.' });
   }
+  const consultation = rows[0];
 
   const recommendations = await query(
     `SELECT r.id, r.rank_no AS rankNo, r.score, r.reason, p.id AS plantId, p.slug, p.name, p.latin_name AS latinName,
