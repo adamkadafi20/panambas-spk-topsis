@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarDays,
@@ -12,6 +12,7 @@ import {
   Search,
   Sparkles,
   Target,
+  Trash2,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -31,7 +32,7 @@ import {
 } from 'recharts';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
-import { Badge, EmptyState, Loading, PageHeader, Pagination, StatCard, cx } from '../../components/ui';
+import { Badge, ConfirmDialog, EmptyState, Loading, PageHeader, Pagination, StatCard, cx } from '../../components/ui';
 import { formatDate, monthsAgoISO, percent, todayISO } from '../../lib/format';
 import {
   AREA_LABELS,
@@ -64,6 +65,31 @@ export default function Analytics() {
   const [applied, setApplied] = useState({ from: monthsAgoISO(5), to: todayISO() });
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const deleteInFlight = useRef(false);
+
+  const loadOverview = async ({ initial = false } = {}) => {
+    if (initial) setLoading(true);
+    else setReportsLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (applied.from) params.set('from', applied.from);
+      if (applied.to) params.set('to', applied.to);
+      const [summaryData, reportData] = await Promise.all([
+        api.get('/analytics/summary'),
+        api.get(`/analytics/reports?${params.toString()}`),
+      ]);
+      setSummary(summaryData);
+      setReports(reportData.reports);
+      if (!initial) setPage(1);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      if (initial) setLoading(false);
+      else setReportsLoading(false);
+    }
+  };
 
   const loadReports = async (range) => {
     setReportsLoading(true);
@@ -83,13 +109,7 @@ export default function Analytics() {
 
   useEffect(() => {
     document.title = 'Analitik & Laporan · Panambas';
-    Promise.all([api.get('/analytics/summary'), api.get(`/analytics/reports?from=${monthsAgoISO(5)}&to=${todayISO()}`)])
-      .then(([summaryData, reportData]) => {
-        setSummary(summaryData);
-        setReports(reportData.reports);
-      })
-      .catch((error) => toast.error(error.message))
-      .finally(() => setLoading(false));
+    loadOverview({ initial: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -118,6 +138,10 @@ export default function Analytics() {
 
   const totalPages = Math.max(1, Math.ceil(filteredReports.length / PAGE_SIZE));
   const paged = filteredReports.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const periodStats = useMemo(() => {
     if (!reports.length) return { total: 0, avg: 0, eligible: 0, customers: 0 };
@@ -167,6 +191,27 @@ export default function Analytics() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
     toast.success('Laporan CSV berhasil dibuat.');
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteInFlight.current) return;
+    deleteInFlight.current = true;
+    setDeleting(true);
+    const target = deleteTarget;
+    try {
+      await api.del(`/consultations/${target.id}`);
+      setReports((current) => current.filter((item) => item.id !== target.id));
+      setDeleteTarget(null);
+      toast.success('Riwayat konsultasi dan rekomendasi terkait dihapus permanen.');
+      await loadOverview();
+    } catch (error) {
+      setDeleteTarget(null);
+      toast.error(error.message || 'Riwayat konsultasi gagal dihapus.');
+      if (error.status === 404) await loadOverview();
+    } finally {
+      deleteInFlight.current = false;
+      setDeleting(false);
+    }
   };
 
   if (loading) return <Loading label="Menyiapkan analitik..." />;
@@ -360,7 +405,7 @@ export default function Analytics() {
         ) : paged.length ? (
           <>
             <div className="overflow-x-auto">
-              <table className="table-modern min-w-[1100px]">
+              <table className="table-modern min-w-[1180px]">
                 <thead>
                   <tr>
                     <th>Tanggal</th>
@@ -402,13 +447,24 @@ export default function Analytics() {
                         {item.excludedCount ? <span className="block text-[10px] text-amber-600">{item.excludedCount} dikecualikan</span> : null}
                       </td>
                       <td className="text-right">
-                        <Link
-                          to={`/admin/analitik/${item.id}/detail`}
-                          className="btn-secondary btn-sm whitespace-nowrap"
-                          aria-label={`Lihat detail laporan ${item.userName}`}
-                        >
-                          <Eye className="h-3.5 w-3.5" /> Detail
-                        </Link>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <Link
+                            to={`/admin/analitik/${item.id}/detail`}
+                            className="btn-secondary btn-sm whitespace-nowrap"
+                            aria-label={`Lihat detail laporan ${item.userName}`}
+                          >
+                            <Eye className="h-3.5 w-3.5" /> Detail
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            disabled={deleting}
+                            aria-label={`Hapus laporan konsultasi #${item.id} milik ${item.userName}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-600 hover:border-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Hapus
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -434,6 +490,18 @@ export default function Analytics() {
         Laporan menampilkan snapshot hasil saat konsultasi diproses. Perubahan data master setelahnya tidak mengubah riwayat lama.
         Ekspor CSV menggunakan pemisah titik koma dan BOM agar kompatibel dengan Excel.
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Hapus riwayat konsultasi?"
+        description={deleteTarget
+          ? `Riwayat #${deleteTarget.id} milik ${deleteTarget.userName} (${deleteTarget.userEmail}) tanggal ${formatDate(deleteTarget.createdAt, true)} akan dihapus permanen beserta rekomendasi terkait. Tindakan ini tidak dapat dibatalkan.`
+          : ''}
+        confirmLabel="Ya, Hapus Riwayat"
+        loading={deleting}
+      />
     </div>
   );
 }

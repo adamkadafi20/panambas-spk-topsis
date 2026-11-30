@@ -35,7 +35,7 @@ Layout: `DashboardLayout area="customer"` — sidebar Beranda, Katalog, Konsulta
 | `/app/konsultasi` | `Consultation` | `GET /api/plants`, `GET /api/criteria`, `POST /api/consultations`, `POST /api/uploads` | Wizard 4 langkah: ruangan → rutinitas → hewan/catatan → review |
 | `/app/hasil/:id` | `Result` | `GET /api/consultations/:id` | Ranking + tab ringkas Matriks X, Normalisasi R, Terbobot Y, Jarak & Preferensi; tautan ke detail lengkap |
 | `/app/hasil/:id/detail` | `TopsisDetail` | `GET /api/consultations/:id` | Detail TOPSIS 7 tahap (accordion) dari snapshot, termasuk rumus dan penjelasan |
-| `/app/riwayat` | `History` | `GET /api/consultations` | Daftar konsultasi milik sendiri + pencarian |
+| `/app/riwayat` | `History` | `GET /api/consultations`, `DELETE /api/consultations/:id` | Daftar konsultasi milik sendiri, pencarian, dan hapus permanen per baris dengan konfirmasi |
 | `/app/riwayat/:id` | `Result` | `GET /api/consultations/:id` | Membuka hasil lama dari snapshot |
 | `/app/riwayat/:id/detail` | `TopsisDetail` | `GET /api/consultations/:id` | Detail TOPSIS 7 tahap untuk konsultasi lama |
 | `/app/favorit` | `Favorites` | `GET/POST/DELETE /api/favorites` | Empty state bila belum ada favorit |
@@ -54,7 +54,7 @@ Layout: `DashboardLayout area="admin"` — sidebar Dashboard, Data Tanaman, Krit
 | `/admin/tanaman` | `AdminPlants` | `GET/POST/PUT/DELETE /api/plants`, `POST /api/uploads` | Tabel + pencarian/filter, modal tambah/edit, konfirmasi hapus |
 | `/admin/kriteria` | `Criteria` | `GET/POST/PUT/DELETE /api/criteria`, `PUT /api/criteria/weights` | Total bobot live, validasi tepat 100%, panel Rumus Matematika TOPSIS (algoritma aktif 50:50) |
 | `/admin/matriks` | `Matrix` | `GET /api/matrix`, `PUT /api/matrix/:plantId` | Sel skor 1–5, simpan per baris |
-| `/admin/analitik` | `Analytics` | `GET /api/analytics/summary`, `GET /api/analytics/reports` | Filter periode, tabel laporan dengan kolom Aksi → Detail, ekspor CSV (dibuat di browser) |
+| `/admin/analitik` | `Analytics` | `GET /api/analytics/summary`, `GET /api/analytics/reports`, `DELETE /api/consultations/:id` | Filter periode, tabel laporan dengan kolom Aksi → Detail/Hapus, ekspor CSV (dibuat di browser), refresh agregat setelah hapus |
 | `/admin/analitik/:id/detail` | `AnalyticsDetail` | `GET /api/analytics/reports/:id` | Detail laporan admin-only dari snapshot; memakai komponen perhitungan yang sama dengan customer |
 | `/admin/profil` | `Profile` | `GET /api/auth/me`, `PUT /api/auth/profile`, `POST/DELETE /api/uploads/avatar` | Sama dengan profil pelanggan |
 | `/admin/*` salah | `NotFound` | — | 404 di dalam shell admin |
@@ -295,6 +295,7 @@ Seluruh endpoint **login**. Pelanggan hanya melihat datanya sendiri; admin dapat
 | `POST` | `/` | Login | preferensi (lihat di bawah) | `201 { message, consultationId, consultation, result }` |
 | `GET` | `/` | Login | `q?`, `limit?` (maks 200) | `200 { consultations }` |
 | `GET` | `/:id` | Login / pemilik / admin | — | `200 { consultation, calculation, recommendations }` |
+| `DELETE` | `/:id` | Login / pemilik / admin | — | `200 { message, consultation }` |
 
 Body konsultasi:
 
@@ -336,6 +337,8 @@ Respons konsultasi berisi ringkasan preferensi, `eligibleCount`, `excludedCount`
 
 `GET /:id` mengembalikan snapshot `calculation` yang tersimpan, sehingga hasil lama tidak berubah saat data master diperbarui. Pelanggan lain → `403`; data tidak ada → `404`.
 
+`DELETE /:id` menghapus satu konsultasi secara permanen. `requireAuth` memastikan identitas berasal dari JWT; pelanggan hanya boleh menghapus baris dengan `user_id` miliknya, admin boleh menghapus baris mana pun. `user_id` dari body tidak pernah dipakai. Id bukan bilangan bulat positif → `400`; bukan milik pelanggan → `403`; tidak ditemukan → `404`. Operasi memakai transaksi: baris konsultasi dihapus dan `activity_logs` ditulis dalam transaksi yang sama; `recommendations` ikut terhapus oleh FK `ON DELETE CASCADE` bila tersedia, atau dihapus eksplisit bila cascade tidak terdeteksi. Audit log menyimpan aktor, ID konsultasi, pemilik, dan waktu tanpa kredensial. Tidak ada endpoint untuk menghapus semua riwayat sekaligus.
+
 Snapshot `calculation` memuat `criteria`, `rows`, `excluded`, `totalWeight`, `denominators`, `idealPositive`, `idealNegative`, `normalization`, `decisionScore`, `tieBreak`, dan `calculatedAt`. Setiap baris memuat `base`, `compat`, `values`, `normalized`, `weighted`, `distance` (`dPlusTerms`, `dMinusTerms`, `dPlusSum`, `dMinusSum`), `dPlus`, `dMinus`, `preference`, `rank`, dan `reasons`. Halaman `/app/hasil/:id/detail` dan `/app/riwayat/:id/detail` membaca snapshot ini; untuk snapshot lama tanpa `denominators`/`distance`, frontend menghitung ulang rincian dari angka tersimpan tanpa mengubah rumus atau hasil. Detail 7 tahap: matriks X (skor dasar/kecocokan 50/50), normalisasi R (pembagi max/min), terbobot Y (w desimal), solusi ideal A+/A− (nilai + tanaman sumber), jarak D+/D− (selisih, kuadrat, jumlah, akar), preferensi Ci (substitusi lengkap), serta peringkat & tie-break. Normalisasi vektor `x / √Σx²` tidak dipakai dan dijelaskan eksplisit pada Tahap 2.
 
 ### 3.6 Favorit — `/api/favorites`
@@ -360,7 +363,7 @@ Seluruh endpoint **admin-only**.
 | `GET` | `/reports` | `from?`, `to?` (`YYYY-MM-DD`) | `200 { reports }` |
 | `GET` | `/reports/:id` | — | `200 { consultation, calculation, recommendations }` — detail historis baca-saja dari snapshot; `400` id invalid, `404` tidak ditemukan |
 
-`GET /reports/:id` memakai handler detail yang sama dengan `GET /api/consultations/:id`, sehingga bentuk respons identik. Middleware `requireAuth, requireRole('admin')` menolak tamu (`401`) dan pelanggan (`403`). Respons tidak mengandung password hash, OTP, token, atau rahasia lain.
+`GET /reports/:id` memakai handler detail yang sama dengan `GET /api/consultations/:id`, sehingga bentuk respons identik. Middleware `requireAuth, requireRole('admin')` menolak tamu (`401`) dan pelanggan (`403`). Respons tidak mengandung password hash, OTP, token, atau rahasia lain. Aksi **Hapus** pada tabel laporan memanggil `DELETE /api/consultations/:id` lalu memuat ulang `/analytics/summary` dan `/analytics/reports` sesuai periode aktif.
 
 `stats`: `plants, criteria, customers, consultations, recommendations, favorites, avgPreference`.
 `trend`: 6 bulan terakhir, `{ month, label, total }`.

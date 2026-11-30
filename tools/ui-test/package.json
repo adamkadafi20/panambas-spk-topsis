@@ -5,6 +5,7 @@
   "description": "Pemeriksaan tampilan & screenshot Panambas memakai Chrome/Edge headless",
   "scripts": {
     "test": "node ui-test.js",
+    "test:delete": "node delete-test.js",
     "shot": "node screenshot.js"
   },
   "dependencies": {

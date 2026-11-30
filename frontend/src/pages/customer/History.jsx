@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarDays,
@@ -11,34 +11,73 @@ import {
   Sparkles,
   Sun,
   Target,
+  Trash2,
   TrendingUp,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useToast } from '../../context/ToastContext';
 import PlantImage from '../../components/PlantImage';
-import { Badge, EmptyState, Loading, PageHeader, Pagination, StatCard } from '../../components/ui';
+import { Badge, ConfirmDialog, EmptyState, Loading, PageHeader, Pagination, StatCard } from '../../components/ui';
 import { formatDate, percent } from '../../lib/format';
 import { LIGHT_LABELS } from '../../lib/constants';
 
 const PAGE_SIZE = 8;
 
 export default function History() {
+  const toast = useToast();
   const [consultations, setConsultations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const deleteInFlight = useRef(false);
+
+  const loadHistory = async ({ initial = false } = {}) => {
+    if (initial) setLoading(true);
+    try {
+      const data = await api.get('/consultations');
+      setConsultations(data.consultations);
+      setLoadError('');
+    } catch (error) {
+      setLoadError(error.message || 'Riwayat konsultasi tidak dapat dimuat.');
+      if (initial) setConsultations([]);
+    } finally {
+      if (initial) setLoading(false);
+    }
+  };
 
   useEffect(() => {
     document.title = 'Riwayat Rekomendasi · Panambas';
-    api
-      .get('/consultations')
-      .then((data) => setConsultations(data.consultations))
-      .catch(() => setConsultations([]))
-      .finally(() => setLoading(false));
+    loadHistory({ initial: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     setPage(1);
   }, [search]);
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteInFlight.current) return;
+    deleteInFlight.current = true;
+    setDeleting(true);
+    const target = deleteTarget;
+    try {
+      await api.del(`/consultations/${target.id}`);
+      setConsultations((current) => current.filter((item) => item.id !== target.id));
+      setDeleteTarget(null);
+      toast.success('Riwayat konsultasi dan rekomendasi terkait dihapus permanen.');
+      await loadHistory();
+    } catch (error) {
+      setDeleteTarget(null);
+      toast.error(error.message || 'Riwayat konsultasi gagal dihapus.');
+      if (error.status === 404) await loadHistory();
+    } finally {
+      deleteInFlight.current = false;
+      setDeleting(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -50,6 +89,10 @@ export default function History() {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const stats = useMemo(() => {
     if (!consultations.length) return null;
@@ -79,6 +122,13 @@ export default function History() {
         description="Semua konsultasi tersimpan di database. Buka kembali detail untuk melihat ranking dan perhitungan TOPSIS saat itu."
         actions={<Link to="/app/konsultasi" className="btn-primary"><Sparkles className="h-4 w-4" /> Konsultasi baru</Link>}
       />
+
+      {loadError ? (
+        <div role="alert" className="mb-5 flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700 sm:flex-row sm:items-center sm:justify-between">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => loadHistory()} className="btn-secondary btn-sm w-fit">Coba lagi</button>
+        </div>
+      ) : null}
 
       {stats ? (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -160,6 +210,15 @@ export default function History() {
                             <Link to={`/app/riwayat/${item.id}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:border-leaf-300 hover:text-leaf-700">
                               Detail <ChevronRight className="h-3.5 w-3.5" />
                             </Link>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(item)}
+                              disabled={deleting}
+                              aria-label={`Hapus riwayat konsultasi #${item.id} milik ${item.userName}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-600 hover:border-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Hapus
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -188,6 +247,18 @@ export default function History() {
           action={<Link to="/app/konsultasi" className="btn-primary">Mulai konsultasi pertama <Sparkles className="h-4 w-4" /></Link>}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Hapus riwayat konsultasi?"
+        description={deleteTarget
+          ? `Riwayat #${deleteTarget.id} milik ${deleteTarget.userName} (${deleteTarget.userEmail}) tanggal ${formatDate(deleteTarget.createdAt, true)} akan dihapus permanen beserta rekomendasi terkait. Tindakan ini tidak dapat dibatalkan.`
+          : ''}
+        confirmLabel="Ya, Hapus Riwayat"
+        loading={deleting}
+      />
     </div>
   );
 }

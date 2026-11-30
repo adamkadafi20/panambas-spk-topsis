@@ -52,6 +52,41 @@ function parseLimit(value) {
   return { valid: true, value: Math.min(parsed, MAX_LIMIT) };
 }
 
+function parseConsultationId(value) {
+  const text = String(value ?? '');
+  if (!/^\d+$/.test(text)) return null;
+  const id = Number(text);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function safeText(value, maxLength) {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
+}
+
+/**
+ * Audit skema: recommendations.consultation_id → consultations(id) ON DELETE CASCADE
+ * di schema.sql maupun schema-tidb.sql. Pemeriksaan runtime menjaga deployment
+ * yang skemanya berbeda: cascade dipakai bila ada, jika tidak baris turunan
+ * dihapus eksplisit di dalam transaksi yang sama (tanpa double delete).
+ */
+async function hasRecommendationCascade(connection) {
+  const [rows] = await connection.execute(
+    `SELECT COUNT(*) AS total
+       FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+       JOIN information_schema.KEY_COLUMN_USAGE kcu
+         ON kcu.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA
+        AND kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
+      WHERE rc.CONSTRAINT_SCHEMA = DATABASE()
+        AND kcu.TABLE_SCHEMA = DATABASE()
+        AND kcu.TABLE_NAME = 'recommendations'
+        AND kcu.COLUMN_NAME = 'consultation_id'
+        AND rc.REFERENCED_TABLE_NAME = 'consultations'
+        AND rc.DELETE_RULE = 'CASCADE'`
+  );
+  return Number(rows[0]?.total) > 0;
+}
+
 async function withTransaction(work) {
   const connection = await pool.getConnection();
   try {
@@ -317,5 +352,76 @@ export async function consultationDetailHandler(req, res) {
 }
 
 router.get('/:id', asyncHandler(consultationDetailHandler));
+
+/**
+ * Hapus satu riwayat konsultasi secara permanen. Identitas pemilik selalu
+ * berasal dari JWT (req.user), bukan dari body/query. Tidak ada rute hapus
+ * semua: penghapusan hanya mungkin lewat :id yang valid.
+ */
+router.delete('/:id', asyncHandler(async (req, res) => {
+  const id = parseConsultationId(req.params.id);
+  if (!id) return res.status(400).json({ message: 'ID konsultasi tidak valid.' });
+
+  const isAdmin = req.user.role === 'admin';
+  const result = await withTransaction(async (connection) => {
+    const [rows] = await connection.execute(
+      `SELECT c.id, c.user_id AS userId, c.created_at AS createdAt, u.name AS userName, u.email AS userEmail
+         FROM consultations c JOIN users u ON u.id = c.user_id
+        WHERE c.id = ?${isAdmin ? '' : ' AND c.user_id = ?'} FOR UPDATE`,
+      isAdmin ? [id] : [id, req.user.id]
+    );
+    if (!rows.length) {
+      if (!isAdmin) {
+        const [existing] = await connection.execute(
+          'SELECT id FROM consultations WHERE id = ? FOR UPDATE',
+          [id]
+        );
+        if (existing.length) {
+          return { status: 403, message: 'Anda tidak memiliki akses untuk menghapus konsultasi ini.' };
+        }
+      }
+      return { status: 404, message: 'Riwayat konsultasi tidak ditemukan.' };
+    }
+
+    const consultation = rows[0];
+    if (await hasRecommendationCascade(connection)) {
+      // FK ON DELETE CASCADE sudah menghapus rekomendasi saat consultation dihapus.
+    } else {
+      await connection.execute('DELETE FROM recommendations WHERE consultation_id = ?', [id]);
+    }
+
+    const [removed] = await connection.execute('DELETE FROM consultations WHERE id = ?', [id]);
+    if (removed?.affectedRows === 0) {
+      return { status: 404, message: 'Riwayat konsultasi tidak ditemukan.' };
+    }
+
+    const ownerName = safeText(consultation.userName, 60) || 'Pelanggan';
+    const actorName = safeText(req.user.name, 60) || 'Pengguna';
+    const message = safeText(
+      `Hapus permanen konsultasi #${id} milik ${ownerName} (user ${consultation.userId}) oleh ${actorName} (${isAdmin ? 'admin' : 'pelanggan'} #${req.user.id})`,
+      255
+    );
+    await connection.execute(
+      'INSERT INTO activity_logs (user_id, type, message) VALUES (?, ?, ?)',
+      [req.user.id, 'consultation_delete', message]
+    );
+
+    return {
+      status: 200,
+      payload: {
+        message: 'Riwayat konsultasi dan rekomendasi terkait berhasil dihapus permanen.',
+        consultation: {
+          id: consultation.id,
+          userId: consultation.userId,
+          userName: consultation.userName,
+          createdAt: consultation.createdAt,
+        },
+      },
+    };
+  });
+
+  if (result.status !== 200) return res.status(result.status).json({ message: result.message });
+  res.json(result.payload);
+}));
 
 export default router;

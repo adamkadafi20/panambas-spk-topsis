@@ -33,7 +33,7 @@ export default function AnalyticsDetail() {
       .then((result) => {
         if (active) setData(result);
       })
-      .catch((err) => active && setError(err.message))
+      .catch((err) => active && setError(err.status === 404 ? 'Riwayat konsultasi telah dihapus atau tidak ditemukan.' : err.message))
       .finally(() => active && setLoading(false));
     return () => {
       active = false;

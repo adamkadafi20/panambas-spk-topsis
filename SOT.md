@@ -41,15 +41,16 @@ Panambas menyediakan **sistem pendukung keputusan berbasis website** yang:
 
 | Aktor | Deskripsi | Hak akses |
 | --- | --- | --- |
-| **Admin** | Pengelola data master dan laporan | Dashboard admin, CRUD tanaman, unggah foto, kelola kriteria & bobot, isi matriks 1–5, analitik & ekspor CSV, profil |
-| **Pelanggan** | Pengguna yang mencari rekomendasi | Dashboard pelanggan, katalog, detail tanaman, konsultasi, hasil TOPSIS, riwayat, favorit, panduan, perbandingan, profil |
+| **Admin** | Pengelola data master dan laporan | Dashboard admin, CRUD tanaman, unggah foto, kelola kriteria & bobot, isi matriks 1–5, analitik & ekspor CSV, hapus riwayat konsultasi mana pun, profil |
+| **Pelanggan** | Pengguna yang mencari rekomendasi | Dashboard pelanggan, katalog, detail tanaman, konsultasi, hasil TOPSIS, riwayat (termasuk hapus milik sendiri), favorit, panduan, perbandingan, profil |
 | **Tamu** | Belum login | Halaman login, registrasi pelanggan, dan lupa password; seluruh route privat dialihkan ke `/login` |
 
 Aturan penting:
 
 - Role disimpan di tabel `users` (`admin` / `customer`) dan ditanam pada JWT.
 - Frontend memakai `ProtectedRoute`; backend memakai `requireAuth` + `requireRole('admin')`.
-- Pelanggan tidak boleh membaca konsultasi pelanggan lain (403).
+- Pelanggan tidak boleh membaca atau menghapus konsultasi pelanggan lain (403).
+- Identitas pemilik konsultasi untuk penghapusan selalu berasal dari JWT, bukan dari body request.
 - Pelanggan tidak boleh mengubah tanaman, kriteria, matriks, atau analitik (403).
 - Admin dan pelanggan memakai shell navigasi berbeda (`/admin/*` dan `/app/*`).
 
@@ -87,10 +88,10 @@ Profil, password, dan pemulihan akun:
 | 6 | Matriks Keputusan | Admin | `/admin/matriks` | Skor 1–5 setiap tanaman × kriteria |
 | 7 | Konsultasi | Pelanggan | `/app/konsultasi` | Wizard 4 langkah, filter hewan & anggaran |
 | 8 | Hasil TOPSIS | Pelanggan | `/app/hasil/:id`, `/app/hasil/:id/detail` | Ranking + 4 tabel transparansi + detail 7 tahap |
-| 9 | Riwayat | Pelanggan | `/app/riwayat` | Daftar konsultasi, dibuka ulang dari snapshot |
+| 9 | Riwayat | Pelanggan | `/app/riwayat` | Daftar konsultasi, dibuka ulang dari snapshot, hapus permanen milik sendiri |
 | 10 | Favorit | Pelanggan | `/app/favorit` | Simpan/hapus tanaman favorit |
 | 11 | Panduan & Perbandingan | Pelanggan | `/app/panduan`, `/app/perbandingan` | Panduan perawatan, bandingkan 2–4 tanaman |
-| 12 | Analitik & Laporan | Admin | `/admin/analitik` | Agregat, filter periode, ekspor CSV |
+| 12 | Analitik & Laporan | Admin | `/admin/analitik` | Agregat, filter periode, detail historis, ekspor CSV, hapus konsultasi |
 
 Detail fitur, aturan, dan kriteria penerimaan ada di `MODULE_SPEC.md`.
 
@@ -202,6 +203,7 @@ Alasan dibuat dari kriteria dengan skor kecocokan ≥ 4, diurutkan menurun, maks
 | BR-13 | Perubahan password wajib password sebelumnya yang benar; password baru berbeda dari yang lama | API 400 |
 | BR-14 | OTP lupa password 6 digit, hashed, berlaku 5–10 menit, maksimal 5 percobaan, sekali pakai, dan dibatasi per email/IP | API 400/429 |
 | BR-15 | Reset password dan perubahan password membatalkan token lama melalui `token_version` | Token lama 401 |
+| BR-16 | Penghapusan riwayat bersifat permanen dan per konsultasi: pelanggan hanya milik sendiri, admin boleh semua; identitas berasal dari JWT; rekomendasi terkait ikut dihapus; transaksi rollback bila gagal; tidak ada endpoint hapus semua | API 400/403/404; data lain tetap utuh |
 
 ---
 
@@ -230,6 +232,7 @@ Alasan dibuat dari kriteria dengan skor kecocokan ≥ 4, diurutkan menurun, maks
 - [x] Konsultasi menghasilkan ranking TOPSIS deterministik dan snapshot tersimpan.
 - [x] Filter hewan dan anggaran bekerja serta menampilkan pengecualian.
 - [x] Riwayat hanya berisi konsultasi milik pengguna; detail memuat perhitungan.
+- [x] Riwayat dapat dihapus permanen per konsultasi oleh pemiliknya atau admin lewat konfirmasi; tabel, statistik, dan agregat diperbarui tanpa reload seluruh aplikasi.
 - [x] Halaman detail TOPSIS menampilkan 7 tahap dengan rumus, tabel, substitusi angka, dan snapshot lama tetap dapat dihitung ulang.
 - [x] Angka detail TOPSIS diverifikasi langsung terhadap snapshot konsultasi nyata lewat `npm run test:snapshot` (tanpa seed/reset data).
 - [x] Favorit dapat ditambah/dihapus dan bertahan setelah refresh.

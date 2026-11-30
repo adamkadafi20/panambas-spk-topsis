@@ -9,8 +9,8 @@ Dokumen ini mencatat **urutan implementasi, status aktual, bukti pengujian, dan 
 | Selesai fitur inti | 6 November 2026 |
 | Finalisasi keamanan & deployment | 17 November 2026 |
 | Lokasi | `C:\xampp\htdocs\panambas` |
-| Status | **Fitur inti & finalisasi selesai** (12/12 modul; auth 60/60, TOPSIS 36/36, API 27/27, UI 26/26, auth UI 24/24; storage 41/41; hardening serverless Vercel 24/11) |
-| Pembaruan terakhir | 24 November 2026 — hardening serverless: env-driven DB, JWT lazy, alias `CORS_ORIGIN`, health `db`, rewrite `/(.*)`, guard upload lokal |
+| Status | **Fitur inti & finalisasi selesai** (12/12 modul; auth 60/60, TOPSIS 36/36, API 27/27, UI 26/26, auth UI 24/24; storage 41/41; hardening serverless Vercel 24/11; hapus riwayat API 8/8 & UI 24/24) |
+| Pembaruan terakhir | 30 November 2026 — hapus permanen riwayat konsultasi: endpoint `DELETE /api/consultations/:id`, tombol Hapus di riwayat pelanggan & analitik admin, regresi mock DB/UI (§7.21) |
 
 ---
 
@@ -168,6 +168,9 @@ Dari root proyek:
 | `npm run test:auth` (backend) | Uji 60 kontrak auth, password, avatar, OTP |
 | `npm run test:topsis` (backend) | Uji 36 perhitungan + detail snapshot TOPSIS |
 | `npm run test:snapshot` (backend) | Uji 479 integritas angka dari snapshot konsultasi nyata (baru & lama) |
+| `npm run test:report-detail` (backend) | Uji 6 kontrak detail laporan admin (mock DB, snapshot historis) |
+| `npm run test:email-identity` (backend) | Uji 8 isolasi identitas email plus-tag (mock DB) |
+| `npm run test:consultation-delete` (backend) | Uji 8 regresi hapus riwayat: auth, cascade, rollback, perlindungan data (mock DB) |
 | `npm run test:mailer` (backend) | Uji 10 kasus keamanan status/error SMTP |
 | `npm run check:smtp` (backend) | Cek koneksi + autentikasi SMTP tanpa mengirim email |
 | `npm run test:gmail` (backend) | Kirim 1 email OTP tes ke `MAIL_USER` (kode tidak dicetak) |
@@ -176,6 +179,7 @@ Dari root proyek:
 | `.\tools\api-test.ps1` | Uji 26 kontrak API |
 | `.\tools\ui-test\ui-test.js` | Uji 26 alur UI headless Chrome |
 | `.\tools\ui-test\auth-test.js` | Uji 24 alur auth, avatar, OTP, role guard, responsif |
+| `npm run test:delete` (`tools/ui-test`) | Uji 24 alur hapus riwayat pada `frontend/dist` + mock API (tanpa DB) |
 | `.\check-ui.bat` | Screenshot + smoke check halaman utama |
 
 ---
@@ -580,6 +584,20 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
   - `npm run test:report-detail`: **6/6 lulus** (mock DB; admin/customer/guest, snapshot lengkap/lama/tidak lengkap, id invalid/404, tanpa field rahasia).
   - Smoke UI read-only memakai `frontend/dist` + API lokal (tanpa CREATE/DELETE akun): **6/6 lulus** pada 1440px dan 390px, tanpa overflow horizontal dan tanpa error console/network. `tools/ui-test/ui-test.js` tidak dijalankan karena skrip itu membuat/menghapus akun QA, yang dilarang pada iterasi ini.
 
+### 7.21 Hapus permanen riwayat konsultasi — 30 November 2026
+
+- **Dokumen terlebih dahulu:** `SOT.md` (BR-16, hak akses, modul 9/12, penerimaan), `ROUTES.md` (kontrak `DELETE /api/consultations/:id`, perubahan daftar API halaman), dan `MODULE_SPEC.md` (aturan & acceptance modul 8/9/12) diperbarui sebelum kode.
+- **Backend:** rute `DELETE /api/consultations/:id` memakai `requireAuth` dan `withTransaction`. Id divalidasi regex `^\d+$` + bilangan bulat aman > 0; pemilik diambil dari `req.user.id`, admin dari `req.user.role`. Baris konsultasi dikunci `FOR UPDATE`; pelanggan yang menyasar konsultasi lain mendapat `403`, data tidak ada `404`, id invalid `400`. Deteksi runtime FK `ON DELETE CASCADE` (`information_schema`) mencegah double-delete `recommendations`; bila cascade tidak ada, baris turunan dihapus eksplisit dalam transaksi yang sama. Audit log `consultation_delete` ditulis dengan aktor, pemilik, dan waktu (tanpa kredensial). Tidak ada endpoint hapus semua.
+- **Frontend:** tombol **Hapus** per baris di `/app/riwayat` dan kolom **AKSI** (Detail + Hapus) di `/admin/analitik` memakai `ConfirmDialog` dengan label konfirmasi persis **Ya, Hapus Riwayat**, identitas pemilik + tanggal, dan peringatan permanen. Guard `deleteInFlight` mencegah double-click; `Batal` tidak memanggil API. Setelah sukses, daftar/statistik riwayat serta `summary`, `reports`, dan agregat analitik dimuat ulang tanpa reload aplikasi. `Result.jsx`, `TopsisDetail.jsx`, dan `AnalyticsDetail.jsx` menampilkan empty state saat konsultasi terhapus mengembalikan `404`. `dist/` hanya dihasilkan oleh `npm run build`.
+- **Perlindungan data:** seluruh pengujian memakai mock DB / mock API. Tidak ada `seed`, `migrate`, `DROP`, `TRUNCATE`, mutasi database lokal/cloud, penghapusan riwayat nyata, perubahan `.env`, atau deploy. Tabel `users`, `plants`, `criteria`, `plant_scores`, konsultasi lain, dan audit lama diuji tetap utuh.
+- **Pengujian:**
+  - `node --check` backend (44 file JS/MJS, excluding `node_modules`): lulus.
+  - `npm run build` frontend: lulus (2023 modul), dilanjutkan `npm run test:bundle`: bersih.
+  - `npm run test:topsis`: **36/36 lulus**; `npm run test:snapshot`: **304/304 lulus**; `npm run test:storage`: **41/41 lulus**.
+  - `npm run test:email-identity`: **8/8 lulus**; `npm run test:report-detail`: **6/6 lulus**.
+  - `npm run test:consultation-delete`: **8/8 lulus** (mock DB: customer/admin, injeksi `user_id`, cascade vs eksplisit, rollback saat audit gagal, 400/401/403/404, tanpa endpoint hapus semua). Satu baris `[API ERROR] Gagal menulis audit log (disimulasikan).` memang diharapkan dari kasus rollback.
+  - `npm run test:delete` (`tools/ui-test`): **24/24 lulus**, 0 error console/network di 1440px & 390px; mencakup Batal, double-click, refresh statistik/agregat, empty state `404`, dan tanpa overflow horizontal. Skrip `tools/ui-test/ui-test.js` sengaja tidak dipakai karena membuat/menghapus akun QA.
+
 ---
 
 ## 8. Status per Modul
@@ -593,11 +611,11 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 | 5 Kriteria & Bobot | Total 100%, CRUD, C9 | ✅ |
 | 6 Matriks | 8×8, skor 1–5 | ✅ |
 | 7 Konsultasi | Wizard 4 langkah, validasi | ✅ |
-| 8 TOPSIS | Deterministik, snapshot, 4 tabel + detail 7 tahap | ✅ |
-| 9 Riwayat | Milik sendiri, buka ulang + detail | ✅ |
+| 8 TOPSIS | Deterministik, snapshot, 4 tabel + detail 7 tahap, empty state `404` | ✅ |
+| 9 Riwayat | Milik sendiri, buka ulang + detail, hapus permanen per baris | ✅ |
 | 10 Favorit | Persist, empty state | ✅ |
 | 11 Panduan & Banding | 2–4 tanaman | ✅ |
-| 12 Analitik | Filter periode, CSV | ✅ |
+| 12 Analitik | Filter periode, detail historis, CSV, hapus konsultasi + refresh agregat | ✅ |
 
 ---
 

@@ -17,6 +17,8 @@
     "test:production": "node test/production-simulation.mjs",
     "test:email-identity": "node test/email-identity-regression.mjs",
     "test:report-detail": "node test/admin-report-detail.mjs",
+    "test:consultation-delete": "node test/consultation-delete.mjs",
+    "test:consultation-delete": "node test/consultation-delete.mjs",
     "check:smtp": "node scripts/check-smtp.mjs",
     "check:tidb-cloud": "node scripts/check-tidb-cloud.mjs",
     "prepare:tidb-cloud-db": "node scripts/check-tidb-cloud.mjs --create-db",

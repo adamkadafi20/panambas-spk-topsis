@@ -14,7 +14,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 | 6. Matriks Keputusan | — | Baca skor di detail | ✓ penuh |
 | 7. Konsultasi | — | ✓ | Tidak di navigasi |
 | 8. Hasil TOPSIS | — | ✓ milik sendiri | — |
-| 9. Riwayat | — | ✓ milik sendiri | Data via analitik |
+| 9. Riwayat | — | ✓ milik sendiri + hapus | Hapus data mana pun via analitik |
 | 10. Favorit | — | ✓ | — |
 | 11. Panduan & Perbandingan | — | ✓ | — |
 | 12. Analitik & Laporan | — | — | ✓ |
@@ -344,31 +344,43 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - [x] Angka detail cocok dengan mesin TOPSIS (36/36 uji perhitungan).
 - [x] Accordion, tabel mobile, rumus, dan rekomendasi teratas tampil tanpa overflow.
 - [x] Snapshot lama tanpa rincian jarak tetap dapat menampilkan detail dengan fallback yang aman.
+- [x] Halaman hasil/detail menampilkan empty state yang jelas saat konsultasi sudah dihapus (`404`).
 
 ---
 
 ## 9. Riwayat Konsultasi
 
-**Tujuan:** memberi akses ke konsultasi lampau dan hasilnya.
+**Tujuan:** memberi akses ke konsultasi lampau dan hasilnya, serta mengelola penghapusan riwayat.
 
-**Route:** `/app/riwayat`, `/app/riwayat/:id`
+**Route:** `/app/riwayat`, `/app/riwayat/:id`, `/app/riwayat/:id/detail`
 
-**API:** `GET /api/consultations` (hanya milik sendiri)
+**API:** `GET /api/consultations` (hanya milik sendiri), `GET /api/consultations/:id`, `DELETE /api/consultations/:id`
 
 **Fitur:**
 
 - Daftar konsultasi: tanggal, ringkasan preferensi, jumlah layak/tersaring, tanaman #1, skor.
 - Pencarian/filter tanggal dan status (opsional sesuai implementasi).
 - Buka detail → halaman hasil memakai snapshot.
+- Tombol **Hapus** per baris. Sebelum DELETE, dialog menampilkan ID, pemilik, tanggal, dan peringatan penghapusan permanen riwayat/rekomendasi; konfirmasi bertuliskan **Ya, Hapus Riwayat**.
+- Statistik halaman dan daftar diperbarui dari respons GET terbaru tanpa reload seluruh aplikasi; toast sukses/gagal ditampilkan dan tombol diblokir saat proses.
 - Empty state dengan CTA konsultasi.
 
-**Aturan:** scoping ketat per `user_id`; tidak ada endpoint daftar semua konsultasi untuk pelanggan.
+**Aturan:**
+
+- Scoping ketat per `user_id`; tidak ada endpoint daftar atau hapus semua konsultasi untuk pelanggan.
+- Pemilik diambil dari JWT; `user_id` dari body tidak dipakai.
+- Customer yang mencoba menghapus konsultasi lain mendapat `403`; konsultasi tidak ada mendapat `404`; id invalid mendapat `400`.
+- Penghapusan memakai transaksi dan hanya menghapus consultation + rekomendasi terkait, bukan users, plants, criteria, plant_scores, atau konsultasi lain.
+- Detail yang sedang terbuka dan menerima `404` menampilkan state kosong yang jelas, bukan error console.
 
 **Acceptance:**
 
 - [x] Hanya konsultasi milik pengguna yang tampil.
 - [x] Detail dapat dibuka kembali.
 - [x] Snapshot tetap konsisten meski bobot berubah.
+- [x] Hapus milik sendiri berhasil; hapus milik orang lain ditolak 403.
+- [x] Batal tidak mengirim DELETE; double-click hanya mengirim satu DELETE.
+- [x] Tabel dan statistik riwayat diperbarui setelah hapus tanpa reload aplikasi.
 
 ---
 
@@ -436,7 +448,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 
 **Route:** `/admin/analitik`
 
-**API:** `GET /api/analytics/summary`, `GET /api/analytics/reports?from=&to=`, `GET /api/analytics/reports/:id`
+**API:** `GET /api/analytics/summary`, `GET /api/analytics/reports?from=&to=`, `GET /api/analytics/reports/:id`, `DELETE /api/consultations/:id`
 
 **Fitur:**
 
@@ -447,11 +459,12 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - Tabel laporan konsultasi: tanggal, pengguna, preferensi utama, anggaran, tanaman #1, skor, jumlah layak/tersaring.
 - Filter periode (dari–sampai) dan reset.
 - Ekspor CSV dengan BOM UTF-8 dan delimiter `;` agar rapi di Excel Indonesia.
-- Kolom **AKSI** dengan tautan Detail ke `/admin/analitik/:id/detail`.
+- Kolom **AKSI** dengan tombol **Detail** ke `/admin/analitik/:id/detail` dan tombol **Hapus** yang memakai konfirmasi identik dengan riwayat pelanggan.
+- Setelah hapus berhasil, baris laporan, statistik periode, `summary`, dan agregat lain dimuat ulang lewat API tanpa reload seluruh aplikasi.
 - Detail laporan admin-only: identitas/waktu pelanggan, preferensi, semua alternatif, ranking/Ci, dan seluruh tahapan TOPSIS dari snapshot. Komponen perhitungan yang sama dipakai halaman detail customer.
 - Snapshot tidak lengkap menampilkan pesan "Detail perhitungan tidak tersedia"; tidak ada angka perkiraan atau perhitungan ulang historis.
 
-**Aturan:** hanya admin; laporan mengikuti filter inklusif tanggal; detail bersifat baca-saja.
+**Aturan:** hanya admin; laporan mengikuti filter inklusif tanggal; detail bersifat baca-saja; tombol Hapus memakai endpoint konsultasi dengan otorisasi admin dari JWT, bukan dari body.
 
 **Acceptance:**
 
@@ -460,6 +473,8 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - [x] CSV terunduh dan terbaca di Excel.
 - [x] Halaman menangani data kosong dan error.
 - [x] Detail laporan memakai snapshot historis dan menolak akses customer/tamu.
+- [x] Admin dapat menghapus konsultasi pelanggan mana pun dari tabel laporan.
+- [x] Tabel, statistik, jumlah konsultasi, dan agregat diperbarui setelah hapus tanpa reload aplikasi.
 
 ---
 
