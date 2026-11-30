@@ -7,6 +7,7 @@ import { signToken } from '../middleware/auth.js';
 import { publicUser } from '../utils/publicUser.js';
 import { sendPasswordOtp } from '../utils/mailer.js';
 import { EMAIL_PATTERN, passwordPolicyError } from './auth.js';
+import { normalizeEmail } from '../utils/email.js';
 
 const router = Router();
 
@@ -22,10 +23,6 @@ const RESET_TOKEN_TTL_MINUTES = 15;
 const GENERIC_SENT = 'Jika email tersebut terdaftar, kode OTP telah dikirim. Periksa kotak masuk dan folder spam Anda.';
 const GENERIC_INVALID = 'Kode OTP salah atau sudah kedaluwarsa. Periksa kembali kode Anda atau minta kode baru.';
 const GENERIC_RESET_INVALID = 'Tautan reset tidak valid atau sudah digunakan. Silakan minta kode OTP baru.';
-
-function normalizeEmail(value) {
-  return String(value || '').trim().toLowerCase();
-}
 
 function otpHash(code) {
   return bcrypt.hash(code, 10);

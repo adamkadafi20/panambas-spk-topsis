@@ -52,9 +52,10 @@ Layout: `DashboardLayout area="admin"` — sidebar Dashboard, Data Tanaman, Krit
 | --- | --- | --- | --- |
 | `/admin` | `AdminDashboard` | `GET /api/analytics/summary` | Statistik, tren 6 bulan, aktivitas, tanaman teratas, distribusi |
 | `/admin/tanaman` | `AdminPlants` | `GET/POST/PUT/DELETE /api/plants`, `POST /api/uploads` | Tabel + pencarian/filter, modal tambah/edit, konfirmasi hapus |
-| `/admin/kriteria` | `Criteria` | `GET/POST/PUT/DELETE /api/criteria`, `PUT /api/criteria/weights` | Total bobot live, validasi tepat 100% |
+| `/admin/kriteria` | `Criteria` | `GET/POST/PUT/DELETE /api/criteria`, `PUT /api/criteria/weights` | Total bobot live, validasi tepat 100%, panel Rumus Matematika TOPSIS (algoritma aktif 50:50) |
 | `/admin/matriks` | `Matrix` | `GET /api/matrix`, `PUT /api/matrix/:plantId` | Sel skor 1–5, simpan per baris |
-| `/admin/analitik` | `Analytics` | `GET /api/analytics/summary`, `GET /api/analytics/reports` | Filter periode, tabel laporan, ekspor CSV (dibuat di browser) |
+| `/admin/analitik` | `Analytics` | `GET /api/analytics/summary`, `GET /api/analytics/reports` | Filter periode, tabel laporan dengan kolom Aksi → Detail, ekspor CSV (dibuat di browser) |
+| `/admin/analitik/:id/detail` | `AnalyticsDetail` | `GET /api/analytics/reports/:id` | Detail laporan admin-only dari snapshot; memakai komponen perhitungan yang sama dengan customer |
 | `/admin/profil` | `Profile` | `GET /api/auth/me`, `PUT /api/auth/profile`, `POST/DELETE /api/uploads/avatar` | Sama dengan profil pelanggan |
 | `/admin/*` salah | `NotFound` | — | 404 di dalam shell admin |
 
@@ -357,6 +358,9 @@ Seluruh endpoint **admin-only**.
 | --- | --- | --- | --- |
 | `GET` | `/summary` | — | `200 { stats, trend, topPlants, distribution, scoreBuckets, recentActivity, recentConsultations }` |
 | `GET` | `/reports` | `from?`, `to?` (`YYYY-MM-DD`) | `200 { reports }` |
+| `GET` | `/reports/:id` | — | `200 { consultation, calculation, recommendations }` — detail historis baca-saja dari snapshot; `400` id invalid, `404` tidak ditemukan |
+
+`GET /reports/:id` memakai handler detail yang sama dengan `GET /api/consultations/:id`, sehingga bentuk respons identik. Middleware `requireAuth, requireRole('admin')` menolak tamu (`401`) dan pelanggan (`403`). Respons tidak mengandung password hash, OTP, token, atau rahasia lain.
 
 `stats`: `plants, criteria, customers, consultations, recommendations, favorites, avgPreference`.
 `trend`: 6 bulan terakhir, `{ month, label, total }`.

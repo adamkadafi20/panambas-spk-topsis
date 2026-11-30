@@ -246,6 +246,24 @@ export function buildTopsisDetail(calculation) {
   };
 }
 
+/**
+ * Snapshot dianggap lengkap bila kriteria, baris, matriks X/R/Y, jarak, dan
+ * preferensi tersimpan. Helper ini dipakai UI untuk menolak menampilkan angka
+ * perkiraan pada snapshot yang tidak lengkap.
+ */
+export function isTopsisDetailComplete(detail) {
+  const criteria = detail?.criteria || [];
+  const rows = detail?.rows || [];
+  return criteria.length > 0
+    && rows.length > 0
+    && rows.every((row) => row.values
+      && row.normalized
+      && row.weighted
+      && Object.prototype.hasOwnProperty.call(row, 'dPlus')
+      && Object.prototype.hasOwnProperty.call(row, 'dMinus')
+      && Object.prototype.hasOwnProperty.call(row, 'preference'));
+}
+
 export const TOPSIS_STAGES = [
   'Matriks keputusan (X)',
   'Normalisasi (R)',

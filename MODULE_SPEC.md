@@ -201,6 +201,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - Tambah/ubah/hapus kriteria (minimal satu tersisa).
 - Kode kriteria baru diturunkan dari nomor tertinggi agar tidak bentrok.
 - Peringatan jika total ≠100%; konsultasi diblokir 422.
+- Panel **Rumus Matematika TOPSIS** setelah total bobot: validasi 100%, normalisasi bobot, matriks X (50% skor dasar + 50% kecocokan), normalisasi benefit/cost, matriks Y, A+/A−, jarak, Ci, ranking/tie-break harga, dan definisi simbol. Panel bersifat penjelasan statis; tidak menjalankan TOPSIS baru.
 
 **Aturan:**
 
@@ -216,6 +217,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - [x] Bobot tersimpan dan dashboard menampilkan status valid.
 - [x] CRUD kriteria berfungsi; kode baru tidak bentrok.
 - [x] Konsultasi menolak 422 saat total ≠100.
+- [x] Panel rumus menampilkan algoritma aktif 50:50, benefit/cost, dan tie-break harga tanpa mengubah angka konsultasi.
 
 ---
 
@@ -434,7 +436,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 
 **Route:** `/admin/analitik`
 
-**API:** `GET /api/analytics/summary`, `GET /api/analytics/reports?from=&to=`
+**API:** `GET /api/analytics/summary`, `GET /api/analytics/reports?from=&to=`, `GET /api/analytics/reports/:id`
 
 **Fitur:**
 
@@ -445,9 +447,11 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - Tabel laporan konsultasi: tanggal, pengguna, preferensi utama, anggaran, tanaman #1, skor, jumlah layak/tersaring.
 - Filter periode (dari–sampai) dan reset.
 - Ekspor CSV dengan BOM UTF-8 dan delimiter `;` agar rapi di Excel Indonesia.
-- Print-friendly.
+- Kolom **AKSI** dengan tautan Detail ke `/admin/analitik/:id/detail`.
+- Detail laporan admin-only: identitas/waktu pelanggan, preferensi, semua alternatif, ranking/Ci, dan seluruh tahapan TOPSIS dari snapshot. Komponen perhitungan yang sama dipakai halaman detail customer.
+- Snapshot tidak lengkap menampilkan pesan "Detail perhitungan tidak tersedia"; tidak ada angka perkiraan atau perhitungan ulang historis.
 
-**Aturan:** hanya admin; laporan mengikuti filter inklusif tanggal.
+**Aturan:** hanya admin; laporan mengikuti filter inklusif tanggal; detail bersifat baca-saja.
 
 **Acceptance:**
 
@@ -455,6 +459,7 @@ Dokumen ini menjelaskan perilaku setiap modul: tujuan, aktor, route, API, fitur,
 - [x] Filter periode mengembalikan baris yang sesuai.
 - [x] CSV terunduh dan terbaca di Excel.
 - [x] Halaman menangani data kosong dan error.
+- [x] Detail laporan memakai snapshot historis dan menolak akses customer/tamu.
 
 ---
 

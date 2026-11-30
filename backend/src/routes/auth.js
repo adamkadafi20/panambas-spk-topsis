@@ -4,6 +4,7 @@ import { query } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
 import { publicUser } from '../utils/publicUser.js';
+import { normalizeEmail } from '../utils/email.js';
 
 const router = Router();
 
@@ -24,7 +25,7 @@ export function passwordPolicyError(password) {
 router.post('/register', asyncHandler(async (req, res) => {
   const body = req.body || {};
   const name = String(body.name || '').trim();
-  const email = String(body.email || '').trim().toLowerCase();
+  const email = normalizeEmail(body.email);
   const password = String(body.password || '');
   const confirmPassword = body.confirmPassword;
 
@@ -80,7 +81,7 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ message: 'Email dan password wajib diisi.' });
   }
-  const users = await query('SELECT * FROM users WHERE email = ? LIMIT 1', [String(email).trim().toLowerCase()]);
+  const users = await query('SELECT * FROM users WHERE email = ? LIMIT 1', [normalizeEmail(email)]);
   const user = users[0];
   const passwordMatches = await bcrypt.compare(String(password), user ? user.password : DUMMY_HASH);
   if (!user || !passwordMatches) {

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CalendarDays,
   Download,
+  Eye,
   FileChartColumn,
   Filter,
   Leaf,
@@ -368,6 +370,7 @@ export default function Analytics() {
                     <th>Rekomendasi teratas</th>
                     <th>Skor</th>
                     <th>Alternatif</th>
+                    <th className="text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -397,6 +400,15 @@ export default function Analytics() {
                       <td className="whitespace-nowrap text-xs text-slate-500">
                         {item.eligibleCount} eligible
                         {item.excludedCount ? <span className="block text-[10px] text-amber-600">{item.excludedCount} dikecualikan</span> : null}
+                      </td>
+                      <td className="text-right">
+                        <Link
+                          to={`/admin/analitik/${item.id}/detail`}
+                          className="btn-secondary btn-sm whitespace-nowrap"
+                          aria-label={`Lihat detail laporan ${item.userName}`}
+                        >
+                          <Eye className="h-3.5 w-3.5" /> Detail
+                        </Link>
                       </td>
                     </tr>
                   ))}

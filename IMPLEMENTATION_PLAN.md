@@ -555,6 +555,31 @@ Checklist sebelum deploy (tanpa menuliskan nilai rahasia apa pun):
 - [ ] Monitoring log error, rotasi log, dan rate limit login di lapisan proxy/aplikasi.
 - [ ] Jalankan ulang `api-test.ps1`, `auth-test.js`, `ui-test.js`, dan `npm run build` pada konfigurasi produksi (dengan akun QA, tanpa data pelanggan nyata).
 
+### 7.19 Audit identitas email plus-tag & regresi isolasi — 30 November 2026
+
+- **Audit read-only awal:** tidak ditemukan `canonicalizeEmail`, `split('+')`, penghapusan suffix setelah `+`, atau normalisasi titik Gmail di seluruh kode backend/frontend. Seluruh versi di `git history` memakai `trim().toLowerCase()`.
+- **Kondisi data (lokal & TiDB Cloud):** admin `id=1` = `adamkadafi170+admin@gmail.com` (`role=admin`, `token_version=1`); customer `id=14` = `adamkadafi170@gmail.com` (`role=customer`, local `token_version=3`, cloud `token_version=2`). Kedua email berada pada baris terpisah; lookup eksak tidak saling mengembalikan. Perbandingan collation dan binary untuk kedua email bernilai `0` (tidak sama).
+- **Ikatan OTP/token:** seluruh OTP dan reset token pada lokal maupun cloud memiliki `user_id`, `email`, dan `role` yang konsisten dengan pemiliknya; tidak ada baris dengan `otp.email <> users.email`. Riwayat aktivitas menunjukkan reset admin terakhir 20 November dan reset customer 30 November — bukan satu operasi reset yang menimpa akun lain.
+- **Kesimpulan penyebab:** bug bukan berasal dari normalisasi email. Gejala paling cocok berasal dari OTP yang dikirim ke **inbox Gmail yang sama** lalu dimasukkan pada formulir akun yang berbeda, atau password admin memang telah diganti pada reset 20 November. Tidak ada perubahan data yang dilakukan untuk membuktikan atau memperbaiki hal ini.
+- **Perbaikan kode:** normalisasi diekstraksi ke `backend/src/utils/email.js` agar kontrak `trim().toLowerCase()` (plus-tag dan titik dipertahankan) eksplisit dan dipakai bersama oleh `routes/auth.js` (register/login) dan `routes/passwordReset.js` (forgot/verify). Tidak ada perubahan perilaku, skema, migrasi, seeding, atau deploy.
+- **Pengujian:** `npm run test:email-identity` — **8/8 lulus** memakai mock DB; mencakup login admin/customer (case + whitespace), forgot per `user_id`, OTP admin tidak mereset customer, OTP customer tidak mereset admin, plus alias tidak digabung, dan duplikat registrasi ditolak 409. `node --check` backend lulus; `npm run build` frontend lulus. API/UI test penuh sengaja tidak dijalankan karena menyentuh data produksi dan dilarang pada iterasi ini.
+
+### 7.20 Panel rumus TOPSIS & detail laporan admin — 30 November 2026
+
+- **Perubahan kode:** panel **Rumus Matematika TOPSIS** ditambahkan di `/admin/kriteria` setelah kartu total bobot. Panel menjelaskan sembilan tahapan sesuai mesin aktif: validasi 100%, `W=w/100`, `x=0,5B+0,5K`, normalisasi benefit `x/max` dan cost `min/x`, `Y=r·W`, A+/A−, jarak Euclidean, `Ci=D−/(D++D−)`, serta ranking Ci turun dengan tie-break harga. Definisi simbol dan keterangan benefit/cost disertakan; panel tidak memanggil TOPSIS.
+- **Reuse komponen:** tampilan 7 tahap pada `pages/customer/TopsisDetail.jsx` diekstraksi ke `components/topsis/TopsisCalculationDetail.jsx`. Halaman customer dan halaman detail admin `pages/admin/AnalyticsDetail.jsx` memakai komponen dan `buildTopsisDetail()` yang sama, sehingga tidak ada dua implementasi rumus. Helper `isTopsisDetailComplete()` di `lib/topsisDetail.js` mencegah angka perkiraan saat snapshot kosong.
+- **Endpoint:** `GET /api/analytics/reports/:id` ditambahkan sebagai alias admin-only pada router yang sudah memakai `requireAuth, requireRole('admin')`. Handler `consultationDetailHandler()` diekspor dari `routes/consultations.js` dan dipakai ulang, sehingga bentuk respons identik dengan `GET /api/consultations/:id`. Tidak ada mutasi, tidak ada field rahasia, dan isolasi customer tetap berada di SQL (`c.user_id = ?`).
+- **Bukti snapshot historis:** tes mock menyamakan `calculation` respons dengan snapshot sumber secara deep-equal, memeriksa `Ci`, peringkat, dan juara dari snapshot, serta menguji snapshot lama tanpa `distance` tetap memakai `preference` tersimpan. Tidak ada seed/migrasi/DROP/TRUNCATE dan tidak ada perubahan database lokal maupun cloud.
+- **Pengujian:**
+  - `node --check` backend: lulus.
+  - `npm run build` frontend: lulus.
+  - `npm run test:topsis`: **36/36 lulus**.
+  - `npm run test:snapshot`: **304/304 lulus** (snapshot terbaru & lama dari DB lokal, read-only).
+  - `npm run test:storage`: **41/41 lulus**.
+  - `npm run test:email-identity`: **8/8 lulus** (perubahan iterasi sebelumnya ikut dipertahankan dalam commit karena working tree harus bersih).
+  - `npm run test:report-detail`: **6/6 lulus** (mock DB; admin/customer/guest, snapshot lengkap/lama/tidak lengkap, id invalid/404, tanpa field rahasia).
+  - Smoke UI read-only memakai `frontend/dist` + API lokal (tanpa CREATE/DELETE akun): **6/6 lulus** pada 1440px dan 390px, tanpa overflow horizontal dan tanpa error console/network. `tools/ui-test/ui-test.js` tidak dijalankan karena skrip itu membuat/menghapus akun QA, yang dilarang pada iterasi ini.
+
 ---
 
 ## 8. Status per Modul

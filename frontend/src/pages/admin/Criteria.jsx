@@ -27,6 +27,7 @@ import {
   ProgressBar,
   cx,
 } from '../../components/ui';
+import TopsisFormulaPanel from '../../components/topsis/TopsisFormulaPanel';
 
 const EMPTY_FORM = { name: '', description: '', weight: 0, attribute: 'benefit' };
 
@@ -229,6 +230,8 @@ export default function Criteria() {
           </div>
         </div>
       </div>
+
+      <TopsisFormulaPanel totalWeight={total} />
 
       {!valid ? (
         <div className="mb-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">

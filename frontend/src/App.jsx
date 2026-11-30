@@ -27,6 +27,7 @@ import AdminPlants from './pages/admin/Plants';
 import Criteria from './pages/admin/Criteria';
 import Matrix from './pages/admin/Matrix';
 import Analytics from './pages/admin/Analytics';
+import AnalyticsDetail from './pages/admin/AnalyticsDetail';
 
 function RootRedirect() {
   const { user, loading } = useAuth();
@@ -87,6 +88,7 @@ export default function App() {
           <Route path="kriteria" element={<Criteria />} />
           <Route path="matriks" element={<Matrix />} />
           <Route path="analitik" element={<Analytics />} />
+          <Route path="analitik/:id/detail" element={<AnalyticsDetail />} />
           <Route path="profil" element={<Profile />} />
         </Route>
 

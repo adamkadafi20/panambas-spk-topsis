@@ -252,7 +252,12 @@ router.get('/', asyncHandler(async (req, res) => {
   res.json({ consultations: rows });
 }));
 
-router.get('/:id', asyncHandler(async (req, res) => {
+/**
+ * Handler detail konsultasi dipakai ulang oleh rute customer (/api/consultations/:id)
+ * dan rute admin (/api/analytics/reports/:id). Autentikasi/otorisasi tetap
+ * dilakukan oleh middleware pada masing-masing router.
+ */
+export async function consultationDetailHandler(req, res) {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: 'ID konsultasi tidak valid.' });
@@ -309,6 +314,8 @@ router.get('/:id', asyncHandler(async (req, res) => {
     calculation,
     recommendations,
   });
-}));
+}
+
+router.get('/:id', asyncHandler(consultationDetailHandler));
 
 export default router;

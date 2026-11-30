@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { query } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { consultationDetailHandler } from './consultations.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -116,5 +117,9 @@ router.get('/reports', asyncHandler(async (req, res) => {
   );
   res.json({ reports: rows });
 }));
+
+// Admin-only alias: memakai handler yang sama dengan detail customer sehingga
+// bentuk respons dan angka snapshot tidak pernah berbeda.
+router.get('/reports/:id', asyncHandler(consultationDetailHandler));
 
 export default router;
