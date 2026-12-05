@@ -1,0 +1,801 @@
+{
+  "info": {
+    "_postman_id": "b3f0c7d1-8a2e-4d59-b6c4-1f7e9a0d5c22",
+    "name": "Panambas REST API",
+    "description": "Koleksi seluruh endpoint REST API aktif Panambas (36 endpoint + alias avatar/me), hasil audit kode backend pada 30 November 2026. Gunakan environment Panambas Local (baseUrl=http://localhost:4000). Token diisi otomatis oleh request Login; jangan menempelkan JWT, password, OTP, atau kredensial sungguhan. Jangan menjalankan DELETE pada data pelanggan asli.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Health",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Publik. Mengembalikan status API dan koneksi database. Contoh: {\"status\":\"ok\",\"database\":\"connected\",\"db\":\"connected\",\"time\":\"...\"}",
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1. Authentication",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Register (customer)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Publik. 201 { message, user } untuk role customer. 400 validasi, 409 email terdaftar.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Panambas\",\n  \"email\": \"{{qaEmail}}\",\n  \"password\": \"{{qaPassword}}\",\n  \"confirmPassword\": \"{{qaPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "register"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (simpan token ke environment)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    pm.environment.set('accessToken', data.token);",
+                  "    pm.environment.set('userId', String(data.user.id));",
+                  "    console.log('JWT disimpan sementara di variabel accessToken.');",
+                  "} else {",
+                  "    console.log('Login gagal; periksa variabel qaEmail/qaPassword.');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Publik. 200 { token, user }. Token disimpan ke environment oleh script Test.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{qaEmail}}\",\n  \"password\": \"{{qaPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Forgot Password (OTP)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Publik. 200 respons generik, 400 email invalid, 429 batas IP. OTP tidak dicetak.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{qaEmail}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/forgot-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "forgot-password"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Publik. 200 { message, resetToken, expiresInMinutes:15 }. Isi otp dari email/dev-log akun QA.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{qaEmail}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify-otp",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "verify-otp"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Publik. 200 { message, token, user } dan token lama menjadi invalid.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resetToken\": \"{{resetToken}}\",\n  \"password\": \"{{qaPassword}}\",\n  \"confirmPassword\": \"{{qaPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/reset-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "reset-password"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Profil Pengguna",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          { "key": "token", "value": "{{accessToken}}", "type": "string" }
+        ]
+      },
+      "item": [
+        {
+          "name": "Get Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Login. 200 { user: publicUser }. Tidak mengembalikan password/hash/token_version.",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "me"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var data = pm.response.json();",
+                  "if (pm.response.code === 200 && data.token) {",
+                  "    pm.environment.set('accessToken', data.token);",
+                  "    console.log('Password diubah; accessToken diperbarui.');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Login. 200 { message, user, token? }. Sertakan currentPassword bila mengubah password; field token hanya ada bila password diubah.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Panambas\",\n  \"phone\": \"08123456789\",\n  \"address\": \"Jl. Contoh No. 1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "profile"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Avatar (self)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Login. Mengembalikan gambar/302/304, bukan JSON. 404 bila belum ada avatar.",
+            "url": {
+              "raw": "{{baseUrl}}/api/uploads/avatar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "uploads", "avatar"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Avatar (alias me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Login. Alias self yang aktif di kode (uploads.js:77), selain /avatar/:userId.",
+            "url": {
+              "raw": "{{baseUrl}}/api/uploads/avatar/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "uploads", "avatar", "me"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Avatar by UserId",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Login. Hanya self atau admin. 403 untuk user lain bila bukan admin.",
+            "url": {
+              "raw": "{{baseUrl}}/api/uploads/avatar/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "uploads", "avatar", "{{userId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload / Replace Avatar",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "description": "Login. multipart/form-data field image, JPEG/PNG/WebP maks 2 MB. 201 { message, avatar, url, driver, user }.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "image", "type": "file", "src": "", "description": "Pilih file gambar uji (bukan data pribadi)." }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/uploads/avatar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "uploads", "avatar"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Avatar",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Login. Hapus avatar akun yang sedang login saja. 200 { message, avatar:null, driver, user }.",
+            "url": {
+              "raw": "{{baseUrl}}/api/uploads/avatar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "uploads", "avatar"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Data Tanaman",
+      "item": [
+        {
+          "name": "List Plants (filter)",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Publik. Query opsional: search, category, care, petSafe, maxPrice, sort. 200 { plants, categories }.",
+            "url": {
+              "raw": "{{baseUrl}}/api/plants?search=monstera&care=medium&petSafe=false&maxPrice=200000&sort=priceAsc",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "plants"],
+              "query": [
+                { "key": "search", "value": "monstera" },
+                { "key": "category", "value": "Daun Lebar", "disabled": true },
+                { "key": "care", "value": "medium" },
+                { "key": "petSafe", "value": "false" },
+                { "key": "maxPrice", "value": "200000" },
+                { "key": "sort", "value": "priceAsc" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Plant Detail (slug atau id)",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Publik. Path identifier = slug atau ID. 200 { plant, scores[8] }, 404 bila tidak ada.",
+            "url": {
+              "raw": "{{baseUrl}}/api/plants/monstera-deliciosa",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "plants", "monstera-deliciosa"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Plant (admin)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Admin. 201 { message, plant }. Slug otomatis, 8 skor awal dibuat. Pakai nama QA dan hapus setelah uji.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tanaman QA Sementara\",\n  \"latinName\": \"Testus plantus\",\n  \"category\": \"Daun Lebar\",\n  \"price\": 50000,\n  \"size\": \"small\",\n  \"light\": \"low\",\n  \"water\": \"rare\",\n  \"humidity\": \"low\",\n  \"tempMin\": 18,\n  \"tempMax\": 28,\n  \"care\": \"easy\",\n  \"petSafe\": true,\n  \"stock\": 5,\n  \"description\": \"Tanaman untuk pengujian.\",\n  \"tips\": \"Siram dua minggu sekali.\",\n  \"warning\": \"\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/plants",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "plants"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Plant (admin)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Admin. 200 { message, plant }. Gunakan ID tanaman QA yang baru dibuat.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tanaman QA Diperbarui\",\n  \"latinName\": \"Testus plantus\",\n  \"category\": \"Daun Lebar\",\n  \"price\": 60000,\n  \"size\": \"small\",\n  \"light\": \"low\",\n  \"water\": \"rare\",\n  \"humidity\": \"low\",\n  \"tempMin\": 18,\n  \"tempMax\": 28,\n  \"care\": \"easy\",\n  \"petSafe\": true,\n  \"stock\": 5,\n  \"description\": \"Tanaman untuk pengujian.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/plants/{{plantId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "plants", "{{plantId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Plant (admin)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Admin. 200 { message }. Hanya untuk tanaman QA sementara; cascade menghapus skor/favorit/rekomendasi terkait.",
+            "url": {
+              "raw": "{{baseUrl}}/api/plants/{{plantId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "plants", "{{plantId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Kriteria dan Bobot",
+      "item": [
+        {
+          "name": "List Criteria",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Publik. 200 { criteria, totalWeight:100 }.",
+            "url": {
+              "raw": "{{baseUrl}}/api/criteria",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "criteria"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Save Weights (admin)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Admin. Total wajib tepat 100%, jika tidak 400. Contoh di bawah hanya dua kriteria; ganti dengan nilai asli sebelum dipakai.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weights\": [\n    { \"id\": 1, \"weight\": 20 },\n    { \"id\": 2, \"weight\": 10 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/criteria/weights",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "criteria", "weights"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Criterion (admin)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Admin. 201 { message, criterion } dengan code C<n> otomatis. Weight 0 disarankan agar total tetap 100%.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kriteria QA\",\n  \"description\": \"Kriteria sementara.\",\n  \"weight\": 0,\n  \"attribute\": \"benefit\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/criteria",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "criteria"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Criterion (admin)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Admin. 200 { message, criterion }. ID kriteria QA sementara.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kriteria QA Edit\",\n  \"description\": \"Diperbarui.\",\n  \"weight\": 0,\n  \"attribute\": \"benefit\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/criteria/{{criterionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "criteria", "{{criterionId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Criterion (admin)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Admin. 200 { message }. Hanya kriteria QA sementara; minimal satu kriteria harus tersisa.",
+            "url": {
+              "raw": "{{baseUrl}}/api/criteria/{{criterionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "criteria", "{{criterionId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Matriks Keputusan",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Get Matrix (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Admin. 200 { plants, criteria, matrix } dengan matrix[plantId][Cn] = skor 1-5.",
+            "url": {
+              "raw": "{{baseUrl}}/api/matrix",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matrix"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Save Matrix Row (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Admin. 200 { message }. Setiap kode kriteria wajib ada dan bernilai 1-5; idempoten.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scores\": {\n    \"C1\": 4,\n    \"C2\": 4,\n    \"C3\": 4,\n    \"C4\": 2,\n    \"C5\": 4,\n    \"C6\": 3,\n    \"C7\": 3,\n    \"C8\": 1\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matrix/{{plantId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matrix", "{{plantId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Konsultasi dan TOPSIS",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Run Consultation (TOPSIS)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var data = pm.response.json();",
+                  "if (pm.response.code === 201 && data.consultationId) {",
+                  "    pm.environment.set('consultationId', String(data.consultationId));",
+                  "    console.log('consultationId disimpan untuk skenario riwayat.');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "description": "Login. 201 { message, consultationId, consultation, result }. 400 validasi, 422 bobot bukan 100% / tidak ada tanaman lolos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"light\": \"bright\",\n  \"temperature\": 27,\n  \"humidity\": \"high\",\n  \"area\": \"large\",\n  \"water\": \"weekly\",\n  \"experience\": \"beginner\",\n  \"budget\": 250000,\n  \"petOwner\": true,\n  \"notes\": \"Uji QA: ruang tamu terang, ada kucing.\",\n  \"photo\": \"\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/consultations",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "consultations"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Riwayat Rekomendasi",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "List History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Login. Customer hanya melihat miliknya; admin melihat semua. Query q, limit (maks 200). 200 { consultations }.",
+            "url": {
+              "raw": "{{baseUrl}}/api/consultations?q=&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "consultations"],
+              "query": [
+                { "key": "q", "value": "", "disabled": true },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "History Detail (snapshot)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Login. 200 { consultation, calculation, recommendations }. 403 bukan pemilik, 404 tidak ada.",
+            "url": {
+              "raw": "{{baseUrl}}/api/consultations/{{consultationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "consultations", "{{consultationId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete History (HANYA konsultasi QA)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Login. 200 { message, consultation } untuk satu konsultasi. JANGAN dipakai pada riwayat pelanggan asli. Tidak ada endpoint hapus-semua.",
+            "url": {
+              "raw": "{{baseUrl}}/api/consultations/{{consultationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "consultations", "{{consultationId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Favorit",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "List Favorites",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Login. 200 { favorites } berisi tanaman + favoritedAt.",
+            "url": {
+              "raw": "{{baseUrl}}/api/favorites",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "favorites"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Add Favorite (idempoten)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "description": "Login. 201 { message } selalu, termasuk bila sudah favorit. 404 tanaman tidak ada.",
+            "url": {
+              "raw": "{{baseUrl}}/api/favorites/{{plantId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "favorites", "{{plantId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Remove Favorite (idempoten)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Login. 200 { message }. Aman untuk akun QA sendiri.",
+            "url": {
+              "raw": "{{baseUrl}}/api/favorites/{{plantId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "favorites", "{{plantId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "9. Laporan dan Analitik",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "Analytics Summary (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Admin. 200 { stats, trend, topPlants, distribution, scoreBuckets, recentActivity, recentConsultations }.",
+            "url": {
+              "raw": "{{baseUrl}}/api/analytics/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "analytics", "summary"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Analytics Reports (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Admin. 200 { reports }. Filter from/to opsional berformat YYYY-MM-DD.",
+            "url": {
+              "raw": "{{baseUrl}}/api/analytics/reports?from={{fromDate}}&to={{toDate}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "analytics", "reports"],
+              "query": [
+                { "key": "from", "value": "{{fromDate}}" },
+                { "key": "to", "value": "{{toDate}}" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Analytics Report Detail (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Admin. Alias handler GET /consultations/:id; 200 { consultation, calculation, recommendations } dari snapshot.",
+            "url": {
+              "raw": "{{baseUrl}}/api/analytics/reports/{{consultationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "analytics", "reports", "{{consultationId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10. Layanan Pendukung",
+      "item": [
+        {
+          "name": "Upload Image (katalog)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "POST",
+            "header": [],
+            "description": "Login. multipart/form-data field image. 201 { message, url, driver }. Tidak menulis DB.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "image", "type": "file", "src": "", "description": "JPEG/PNG/WebP maks 2 MB." }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/uploads",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "uploads"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mail Health (admin)",
+          "auth": {
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+          },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Admin. 200 status SMTP tanpa mengirim email; password tidak pernah dikembalikan. 502 bila verifikasi gagal.",
+            "url": {
+              "raw": "{{baseUrl}}/api/mail/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "mail", "health"]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
